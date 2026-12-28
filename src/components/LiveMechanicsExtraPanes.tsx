@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -120,7 +121,7 @@ export const ScoreboardPane: React.FC<PaneStyleProps> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(board));
+      setCloudLocalItem(storageKey, JSON.stringify(board));
     } catch {
       // Ignore quota
     }
@@ -437,7 +438,7 @@ export const CircuitStationsPane: React.FC<PaneStyleProps> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(stations));
+      setCloudLocalItem(storageKey, JSON.stringify(stations));
     } catch {
       // Ignore
     }

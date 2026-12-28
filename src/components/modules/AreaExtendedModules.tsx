@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BulkImportButton } from '../bulkImport/BulkImportButton';
 import { resolveBulkImportModuleForAppModule } from '../../lib/bulkImport/moduleSchemas';
@@ -50,7 +51,7 @@ function readLocal<T>(key: string, fallback: T): T {
 
 function writeLocal(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    setCloudLocalItem(key, JSON.stringify(value));
   } catch {
     // Non-blocking storage limit
   }

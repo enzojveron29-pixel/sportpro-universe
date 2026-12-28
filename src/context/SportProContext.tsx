@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, {
   createContext,
   useCallback,
@@ -728,7 +729,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else {
       root.classList.remove('dark');
     }
-    localStorage.setItem('sportpro_theme', theme);
+    setCloudLocalItem('sportpro_theme', theme);
   }, [theme]);
 
   const toggleTheme = useCallback(() => {
@@ -1011,7 +1012,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_favorites_v1', JSON.stringify(favoriteModuleIds));
+      setCloudLocalItem('sportpro_favorites_v1', JSON.stringify(favoriteModuleIds));
     } catch {
       // Ignore storage error
     }
@@ -1019,7 +1020,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_role_modules_v1', JSON.stringify(roleCustomModules));
+      setCloudLocalItem('sportpro_role_modules_v1', JSON.stringify(roleCustomModules));
     } catch {
       // Ignore storage error
     }
@@ -1027,7 +1028,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_disabled_modules_v1', JSON.stringify(disabledModuleIds));
+      setCloudLocalItem('sportpro_disabled_modules_v1', JSON.stringify(disabledModuleIds));
     } catch {
       // Ignore storage error
     }
@@ -1035,7 +1036,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_label_overrides_v1', JSON.stringify(moduleLabelOverrides));
+      setCloudLocalItem('sportpro_label_overrides_v1', JSON.stringify(moduleLabelOverrides));
     } catch {
       // Ignore storage error
     }
@@ -1392,7 +1393,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_quick_notes_v1', JSON.stringify(quickNotes));
+      setCloudLocalItem('sportpro_quick_notes_v1', JSON.stringify(quickNotes));
     } catch {
       // Ignore storage error
     }
@@ -1450,7 +1451,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_playlist_v2', JSON.stringify(playlist));
+      setCloudLocalItem('sportpro_playlist_v2', JSON.stringify(playlist));
     } catch {
       // Ignore storage quota errors
     }
@@ -1717,7 +1718,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_favorite_tracks_v1', JSON.stringify(favoriteTracks));
+      setCloudLocalItem('sportpro_favorite_tracks_v1', JSON.stringify(favoriteTracks));
     } catch {
       // Ignore storage error
     }
@@ -3642,7 +3643,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev.filter((item) => item.functionId !== matched.id),
       ].slice(0, 12);
       try {
-        localStorage.setItem('sportpro_recent_functions_v1', JSON.stringify(next));
+        setCloudLocalItem('sportpro_recent_functions_v1', JSON.stringify(next));
       } catch {
         // Ignore storage error
       }
@@ -3695,7 +3696,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? prev.filter((id) => id !== functionId)
         : [functionId, ...prev];
       try {
-        localStorage.setItem('sportpro_fav_functions_v1', JSON.stringify(next));
+        setCloudLocalItem('sportpro_fav_functions_v1', JSON.stringify(next));
       } catch {
         // Ignore storage error
       }

@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -614,7 +615,7 @@ export const FloatingSpeedDialAndScroll: React.FC = React.memo(() => {
   useEffect(() => {
     try {
       if (pos) {
-        localStorage.setItem(QUICK_HUB_POS_KEY, JSON.stringify(pos));
+        setCloudLocalItem(QUICK_HUB_POS_KEY, JSON.stringify(pos));
       } else {
         localStorage.removeItem(QUICK_HUB_POS_KEY);
       }

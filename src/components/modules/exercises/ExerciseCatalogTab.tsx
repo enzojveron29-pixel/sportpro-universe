@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -220,7 +221,7 @@ export const ExerciseCatalogTab: React.FC<ExerciseCatalogTabProps> = ({
   const handleChangeViewMode = (mode: 'tarjetas' | 'cuadricula' | 'lista') => {
     setViewMode(mode);
     try {
-      localStorage.setItem('sportpro_catalog_view_mode', mode);
+      setCloudLocalItem('sportpro_catalog_view_mode', mode);
     } catch {
       // ignore storage errors
     }

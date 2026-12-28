@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -342,7 +343,7 @@ export const PlanificacionesModule: React.FC = () => {
     setSaveState('saving');
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(storageKey, JSON.stringify(store));
+        setCloudLocalItem(storageKey, JSON.stringify(store));
         window.dispatchEvent(new CustomEvent('sportpro-planning-updated'));
       } catch {
         // ignore

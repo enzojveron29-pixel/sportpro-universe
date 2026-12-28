@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { useCallback, useEffect, useState } from 'react';
 import {
   collection,
@@ -114,7 +115,7 @@ export function loadLocalAdminBundle(institutionId: string): InstitutionalAdminB
 export function saveLocalAdminBundle(institutionId: string, bundle: InstitutionalAdminBundle): void {
   if (typeof window === 'undefined' || !institutionId) return;
   try {
-    window.localStorage.setItem(
+    setCloudLocalItem(
       getAdminStorageKey(institutionId),
       JSON.stringify(stripUndefined(bundle))
     );

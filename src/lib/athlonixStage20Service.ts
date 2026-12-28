@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -172,7 +173,7 @@ export function loadStage20LocalRecords(institutionId: string): Stage20Record[] 
 
 export function saveStage20LocalRecords(institutionId: string, records: Stage20Record[]): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(records));
+    setCloudLocalItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(records));
   } catch {
     // ignore storage quota errors
   }

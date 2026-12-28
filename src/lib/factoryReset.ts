@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import {
   auth,
@@ -264,7 +265,7 @@ export async function wipeAllAppBrowserStorage(options?: {
 
   if (preserveFactoryMarker && typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(FACTORY_RESET_SENTINEL_KEY, 'done');
+      setCloudLocalItem(FACTORY_RESET_SENTINEL_KEY, 'done');
     } catch {
       // ignore storage errors
     }
@@ -289,7 +290,7 @@ export function runOneTimeFactoryBootReset(): void {
       preserveFirebaseAuth: true,
       preserveFactoryMarker: true,
     });
-    window.localStorage.setItem(FACTORY_RESET_SENTINEL_KEY, 'done');
+    setCloudLocalItem(FACTORY_RESET_SENTINEL_KEY, 'done');
     void wipeIndexedDbsAndCaches();
   } catch {
     // ignore startup storage failures

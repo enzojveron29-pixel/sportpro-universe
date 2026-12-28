@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { AudienceSegment, ComunidadStoreState, OfficialEmailRecord } from './comunidadUtils';
 import { EffectiveNotification } from '../types/notifications';
 import { ModuleItem } from '../types/sportpro';
@@ -203,7 +204,7 @@ export function loadGmailMailbox(
 
 export function saveGmailMailbox(storageKey: string, state: GmailMailboxState): void {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    setCloudLocalItem(storageKey, JSON.stringify(state));
   } catch {
     // Ignore storage quota errors
   }

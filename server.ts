@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { createSupabaseStoreMiddleware, supabaseStoreEnabled } from './src/server/supabaseStore.ts';
+import { cloudDocumentsRouter } from './src/server/cloudDocuments.ts';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -534,6 +535,7 @@ export async function createServer() {
     }
     globalJsonParser(req, res, next);
   });
+  app.use('/api/cloud/documents', cloudDocumentsRouter(resolveRegistrationActor));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');

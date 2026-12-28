@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import {
@@ -388,9 +389,9 @@ export function saveUserVisualPrefs(
 ): void {
   try {
     const payload = JSON.stringify({ ...prefs, updatedAtISO: new Date().toISOString() });
-    localStorage.setItem(getUserVisualStorageKey(userId, institutionId), payload);
+    setCloudLocalItem(getUserVisualStorageKey(userId, institutionId), payload);
     if (applyAllInstitutions) {
-      localStorage.setItem(`sportpro_user_visual_v1_${userId}_global`, payload);
+      setCloudLocalItem(`sportpro_user_visual_v1_${userId}_global`, payload);
     }
   } catch {
     // Non-blocking storage quota fallback

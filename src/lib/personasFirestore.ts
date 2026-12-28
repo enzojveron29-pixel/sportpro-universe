@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   collection,
@@ -634,7 +635,7 @@ function writeLocalCentralSnapshot(
 ): void {
   centralSnapshotCache.set(institutionId, snap);
   try {
-    localStorage.setItem(getCentralStorageKey(institutionId), JSON.stringify(snap));
+    setCloudLocalItem(getCentralStorageKey(institutionId), JSON.stringify(snap));
     dispatchCentralSnapshotEvent(institutionId, snap);
   } catch {
     // ignore storage errors

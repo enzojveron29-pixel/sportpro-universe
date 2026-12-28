@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../cloudLocalWrite';
 import { doc, getDoc, getDocFromServer, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, getAuthBearerToken } from '../firebase';
 import { SplashPaletteColors, SplashScreenConfig, SplashStartupMode } from '../../types/startup';
@@ -176,7 +177,7 @@ export function readCachedSplashConfig(): SplashScreenConfig {
 export function writeCachedSplashConfig(config: SplashScreenConfig): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(config));
+    setCloudLocalItem(LOCAL_CACHE_KEY, JSON.stringify(config));
   } catch {
     // Non-blocking storage quota error
   }

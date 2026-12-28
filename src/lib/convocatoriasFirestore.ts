@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { useCallback, useEffect, useState } from 'react';
 import {
   collection,
@@ -50,7 +51,7 @@ function readLocalConvocatorias(
 
 function writeLocalConvocatorias(institutionId: string, list: ConvocatoriaRecord[]): void {
   try {
-    localStorage.setItem(getConvocatoriasStorageKey(institutionId), JSON.stringify(list));
+    setCloudLocalItem(getConvocatoriasStorageKey(institutionId), JSON.stringify(list));
   } catch {
     // Ignore storage quota
   }

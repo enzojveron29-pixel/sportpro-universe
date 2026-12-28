@@ -234,7 +234,7 @@ export const VideoLabLibraryView: React.FC<VideoLabLibraryViewProps> = ({
 
       try {
         const meta = await extractVideoThumbnailAndDuration(pickedFile);
-        setUploadProgressLabel('Guardando video en este dispositivo...');
+        setUploadProgressLabel('Guardando video...');
 
         const uploaded = await uploadVideoChunked({
           file: pickedFile,
@@ -274,6 +274,7 @@ export const VideoLabLibraryView: React.FC<VideoLabLibraryViewProps> = ({
           lastOpenedAtISO: now,
           storageMode: uploaded.storageMode,
           localMediaKey: uploaded.localMediaKey,
+          storagePath: uploaded.storagePath,
           mimeType: pickedFile.type || 'video/mp4',
           sizeBytes: pickedFile.size,
           durationSec: meta.durationSec,
@@ -292,7 +293,7 @@ export const VideoLabLibraryView: React.FC<VideoLabLibraryViewProps> = ({
         setUploading(false);
         setUploadModalOpen(false);
         resetUploadForm();
-        onNotify(`Video "${asset.title}" guardado en este dispositivo.`);
+        onNotify(uploaded.storageMode === 'supabase' ? `Video "${asset.title}" guardado en Supabase.` : `Video "${asset.title}" guardado en este dispositivo.`);
       } catch (err) {
         setUploading(false);
         setUploadError(err instanceof Error ? err.message : 'Error al subir el video.');

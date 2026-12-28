@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -689,7 +690,7 @@ export const ExerciseEditorModal: React.FC<ExerciseEditorModalProps> = ({
     saveEntityMedia(finalItem.id, quickMediaAttachments);
     if (importedTactical?.project) {
       try {
-        localStorage.setItem(
+        setCloudLocalItem(
           `sportpro_exercise_board_${finalItem.id}`,
           JSON.stringify({
             ...importedTactical.project,

@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ModuleItem } from '../types/sportpro';
@@ -797,7 +798,7 @@ export function saveScenarioSnapshot(titleKey: string, config: SimulationConfig)
     if (keys.length > 40) {
       delete map[keys[0]];
     }
-    window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(map));
+    setCloudLocalItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(map));
   } catch {
     // ignore storage quota errors
   }

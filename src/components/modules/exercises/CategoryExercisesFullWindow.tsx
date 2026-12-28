@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -370,7 +371,7 @@ export const CategoryExercisesFullWindow: React.FC<CategoryExercisesFullWindowPr
 
   useEffect(() => {
     try {
-      localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
+      setCloudLocalItem(VIEW_MODE_STORAGE_KEY, viewMode);
     } catch {
       // ignore
     }

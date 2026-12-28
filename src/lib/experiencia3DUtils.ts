@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 export type ComplexZoneId =
   | 'general'
   | 'estadio'
@@ -427,7 +428,7 @@ export function loadSavedBookmarks(institutionId: string): ExperienciaCameraBook
 
 export function saveBookmarks(institutionId: string, list: ExperienciaCameraBookmark[]): void {
   try {
-    localStorage.setItem(`${BOOKMARKS_KEY}_${institutionId}`, JSON.stringify(list));
+    setCloudLocalItem(`${BOOKMARKS_KEY}_${institutionId}`, JSON.stringify(list));
   } catch {
     // ignore storage quota
   }
@@ -448,7 +449,7 @@ export function loadChallengeRecord(institutionId: string): ChallengeRecord {
 
 export function saveChallengeRecord(institutionId: string, record: ChallengeRecord): void {
   try {
-    localStorage.setItem(`${CHALLENGE_KEY}_${institutionId}`, JSON.stringify(record));
+    setCloudLocalItem(`${CHALLENGE_KEY}_${institutionId}`, JSON.stringify(record));
   } catch {
     // ignore
   }

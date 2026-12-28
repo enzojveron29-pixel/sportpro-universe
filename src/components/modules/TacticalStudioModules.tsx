@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useRef, useState } from 'react';
 import {
   Activity,
@@ -597,7 +598,7 @@ const LegacyTacticalStudioInner: React.FC<{ moduleId: string }> = ({ moduleId })
                 mediaAttachments: tacticalMedia,
               });
               try {
-                localStorage.setItem(`sportpro_board_${id}`, JSON.stringify({ tokens, strokes, showAwayTeam, formation }));
+                setCloudLocalItem(`sportpro_board_${id}`, JSON.stringify({ tokens, strokes, showAwayTeam, formation }));
               } catch {
                 // Ignore storage error
               }

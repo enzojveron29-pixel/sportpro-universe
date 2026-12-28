@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -356,7 +357,7 @@ const TeamBuilderPane: React.FC<{
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(players));
+      setCloudLocalItem(storageKey, JSON.stringify(players));
     } catch {
       // Ignore quota
     }
@@ -688,7 +689,7 @@ const ReactionTestPane: React.FC<{
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(attempts));
+      setCloudLocalItem(storageKey, JSON.stringify(attempts));
     } catch {
       // Ignore
     }
@@ -1388,7 +1389,7 @@ const WorkloadAcwrPane: React.FC<{
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(entries));
+      setCloudLocalItem(storageKey, JSON.stringify(entries));
     } catch {
       // Ignore
     }

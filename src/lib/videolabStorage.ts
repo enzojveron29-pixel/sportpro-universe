@@ -1,4 +1,5 @@
 import { setCloudLocalItem } from './cloudLocalWrite';
+import { hasSupabaseFiles, uploadCloudFile } from './cloudFiles';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -214,11 +215,17 @@ export async function uploadVideoChunked(params: {
   signal?: AbortSignal;
   onProgress?: (pct: number, uploadedBytes: number, totalBytes: number) => void;
 }): Promise<{
-  storageMode: 'indexeddb';
-  localMediaKey: string;
+  storageMode: 'indexeddb' | 'supabase';
+  localMediaKey?: string;
+  storagePath?: string;
 }> {
   const { file, institutionId, signal, onProgress } = params;
   if (signal?.aborted) throw new Error('Carga cancelada.');
+  if (await hasSupabaseFiles()) {
+    const storagePath = await uploadCloudFile({ institutionId, area: 'videolab', file, name: file.name, signal,
+      onProgress: (bytes, total) => onProgress?.(Math.round(bytes * 100 / total), bytes, total) });
+    return { storageMode: 'supabase', storagePath };
+  }
   const localMediaKey = `vblob_${institutionId}_${crypto.randomUUID()}`;
   await saveVideoBlobLocal(localMediaKey, file);
   if (signal?.aborted) {

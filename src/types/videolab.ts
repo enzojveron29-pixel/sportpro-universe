@@ -29,6 +29,7 @@ export type VideoLabSportKind =
 export type VideoLabEventKind = 'Partido' | 'Entrenamiento' | 'Scouting' | 'Otro';
 export type VideoLabVisibility = 'staff' | 'team' | 'shared_athletes';
 export type VideoLabStorageMode =
+  | 'supabase'
   | 'server_chunked'
   | 'firebase'
   | 'indexeddb'

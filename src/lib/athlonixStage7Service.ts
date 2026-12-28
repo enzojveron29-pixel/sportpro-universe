@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -80,7 +81,7 @@ export function pushConsolidatedShoppingToComprasModule(params: {
     purchaseOrders: [po, ...(store.purchaseOrders || [])],
   };
   try {
-    localStorage.setItem(storageKey, JSON.stringify(nextStore));
+    setCloudLocalItem(storageKey, JSON.stringify(nextStore));
     window.dispatchEvent(new CustomEvent('sportpro-finanzas-updated', { detail: { institutionId: params.institutionId } }));
   } catch {
     // ignore quota
@@ -167,7 +168,7 @@ export function loadStage7LocalRecords(institutionId: string): Stage7Record[] {
 export function saveStage7LocalRecords(institutionId: string, records: Stage7Record[]): void {
   try {
     const scoped = records.filter((r) => r.institutionId === institutionId);
-    localStorage.setItem(stage7StorageKey(institutionId), JSON.stringify(scoped));
+    setCloudLocalItem(stage7StorageKey(institutionId), JSON.stringify(scoped));
     window.dispatchEvent(new CustomEvent('athlonix-stage7-updated', { detail: { institutionId } }));
   } catch {
     // ignore quota error

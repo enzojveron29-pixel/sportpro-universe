@@ -1,6 +1,10 @@
 # SPORTPRO en Supabase y Vercel
 
-La app conserva el modo local. Si el servidor recibe `SUPABASE_DATABASE_URL` o `POSTGRES_URL`, usa PostgreSQL para instituciones, inscripciones, planes, asistencia, pantalla inicial, equivalencias e historial de importaciones. Las demás áreas mantienen sus integraciones actuales con Firebase o el navegador. Los archivos y el chat en tiempo real todavía requieren adaptación para Vercel; su disco temporal no sirve como almacenamiento permanente y el servidor WebSocket local no se ejecuta allí.
+La app conserva el modo local. Si el servidor recibe `SUPABASE_DATABASE_URL` o `POSTGRES_URL`, usa PostgreSQL para instituciones, inscripciones, planes, asistencia, pantalla inicial, equivalencias e historial de importaciones.
+
+Las copias de los almacenes de áreas compatibles se sincronizan con Supabase por usuario e institución. Las copias anteriores de Firebase o del navegador quedan pendientes de elección en el menú **Nube**. Esta sincronización guarda copias personales; la colaboración de algunos módulos sigue usando sus integraciones anteriores.
+
+Los nuevos archivos de planificación y VideoLab se guardan por fragmentos en Supabase, con un límite de 50 MB por archivo. Se abren desde la misma cuenta que los subió. El espacio utilizado cuenta para la cuota de la base de datos. El chat compartido, algunos registros directos de Firestore y otros archivos todavía requieren adaptación para Vercel.
 
 ## Preparar la base
 

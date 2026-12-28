@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -264,7 +265,7 @@ export function loadPlanningHubV3(institutionId: string): PlanningHubV3State {
 
 export function savePlanningHubV3(institutionId: string, state: PlanningHubV3State): void {
   try {
-    localStorage.setItem(getPlanningHubV3StorageKey(institutionId), JSON.stringify(state));
+    setCloudLocalItem(getPlanningHubV3StorageKey(institutionId), JSON.stringify(state));
   } catch {
     // ignore storage quota
   }

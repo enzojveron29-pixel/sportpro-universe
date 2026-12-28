@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BulkImportButton } from '../bulkImport/BulkImportButton';
 import { resolveBulkImportModuleForAppModule } from '../../lib/bulkImport/moduleSchemas';
@@ -90,7 +91,7 @@ function readScopedStorage<T>(key: string, fallback: T): T {
 
 function writeScopedStorage<T>(key: string, value: T): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    setCloudLocalItem(key, JSON.stringify(value));
   } catch {
     // ignore storage quota error
   }

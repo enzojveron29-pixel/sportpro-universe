@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -320,7 +321,7 @@ export const CommandHubOverlay: React.FC<CommandHubOverlayProps> = React.memo(({
 
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_hub_inspector_open_v1', String(inspectorOpen));
+      setCloudLocalItem('sportpro_hub_inspector_open_v1', String(inspectorOpen));
     } catch {
       // ignore storage errors
     }

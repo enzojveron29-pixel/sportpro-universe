@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -192,7 +193,7 @@ export function loadStage5LocalRecords(institutionId: string): Stage5Record[] {
 export function saveStage5LocalRecords(institutionId: string, records: Stage5Record[]): void {
   try {
     const scoped = records.filter((r) => r.institutionId === institutionId);
-    localStorage.setItem(stage5StorageKey(institutionId), JSON.stringify(scoped));
+    setCloudLocalItem(stage5StorageKey(institutionId), JSON.stringify(scoped));
     window.dispatchEvent(new CustomEvent('athlonix-stage5-updated', { detail: { institutionId } }));
   } catch {
     // ignore quota errors

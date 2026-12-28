@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../../lib/cloudLocalWrite';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -195,7 +196,7 @@ export const UnifiedHierarchyNavigator: React.FC<UnifiedHierarchyNavigatorProps>
     setFavoriteIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       try {
-        localStorage.setItem(`sportpro_fav_cats_${institutionId}`, JSON.stringify(next));
+        setCloudLocalItem(`sportpro_fav_cats_${institutionId}`, JSON.stringify(next));
       } catch {
         // ignore
       }

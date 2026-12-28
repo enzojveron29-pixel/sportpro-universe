@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -132,7 +133,7 @@ export function applyGymPlanChangeToStore(params: {
   if (!updatedMember) return null;
 
   try {
-    localStorage.setItem(key, JSON.stringify({ ...store, gymMembers: nextMembers }));
+    setCloudLocalItem(key, JSON.stringify({ ...store, gymMembers: nextMembers }));
     window.dispatchEvent(new CustomEvent('sportpro-instalaciones-updated', { detail: { institutionId: params.institutionId } }));
   } catch {
     // ignore quota
@@ -185,7 +186,7 @@ export function pushGymAreaBudgetToFinanzas(params: {
   };
 
   try {
-    localStorage.setItem(key, JSON.stringify(nextStore));
+    setCloudLocalItem(key, JSON.stringify(nextStore));
     window.dispatchEvent(new CustomEvent('sportpro-finanzas-updated', { detail: { institutionId: params.institutionId } }));
   } catch {
     // ignore quota
@@ -213,7 +214,7 @@ export function loadStage8LocalRecords(institutionId: string): Stage8Record[] {
 
 export function saveStage8LocalRecords(institutionId: string, records: Stage8Record[]): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(records));
+    setCloudLocalItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(records));
   } catch {
     // ignore quota errors
   }

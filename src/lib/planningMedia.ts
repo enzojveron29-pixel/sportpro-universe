@@ -1,4 +1,5 @@
 import { setCloudLocalItem } from './cloudLocalWrite';
+import { cloudFileObjectUrl, deleteCloudFile, hasSupabaseFiles, uploadCloudFile } from './cloudFiles';
 import {
   collection,
   deleteDoc,
@@ -209,6 +210,13 @@ async function deleteLocalBlob(assetId: string): Promise<void> {
 }
 
 export async function resolveMediaPreviewUrl(asset: PlanningMediaAsset): Promise<string> {
+  if (asset.downloadUrl.startsWith('supabase://')) {
+    const cached = blobUrlCache.get(asset.id);
+    if (cached) return cached;
+    const url = await cloudFileObjectUrl(asset.downloadUrl);
+    blobUrlCache.set(asset.id, url);
+    return url;
+  }
   if (asset.downloadUrl && asset.downloadUrl.startsWith('https://')) {
     return asset.downloadUrl;
   }
@@ -347,6 +355,27 @@ export async function uploadPlanningMediaAsset(
 
   // Save binary locally in IndexedDB as immediate fast cache/offline mirror
   await saveLocalBlob(assetId, file);
+
+  if (await hasSupabaseFiles()) {
+    const cloudPath = await uploadCloudFile({ institutionId, area: 'planning_media', file, name: file.name,
+      onProgress: (bytes, total) => onProgress(Math.round(bytes * 100 / total)) });
+    if (cancelledLocalUploads.has(localId)) {
+      await deleteCloudFile(cloudPath);
+      await deleteLocalBlob(assetId);
+      throw new Error('Subida cancelada por el usuario.');
+    }
+    return {
+      id: assetId, institutionId, title: (title || file.name).slice(0, 160),
+      description: (description || '').slice(0, 800), fileName: file.name.slice(0, 180),
+      mediaType: validation.mediaType, mimeType: file.type || 'application/octet-stream', sizeBytes: file.size,
+      storagePath: cloudPath, downloadUrl: cloudPath, folderId: folderId || 'folder_general',
+      sport: sport || 'Multi-deporte', category: category || 'General', tags: tags.slice(0, 20),
+      relatedExerciseIds: relatedExerciseIds.slice(0, 20), relatedSessionIds: relatedSessionIds.slice(0, 20),
+      relatedPlanIds: relatedPlanIds.slice(0, 20), uploadedByUid: auth.currentUser?.uid || 'member',
+      uploadedByName: uploadedByName || auth.currentUser?.displayName || 'Staff', status: 'active', isFavorite: false,
+      createdAtISO: nowISO, updatedAtISO: nowISO, localOnly: false,
+    };
+  }
 
   const isVerifiedFirebase = Boolean(auth.currentUser?.uid && auth.currentUser?.emailVerified);
 
@@ -533,6 +562,7 @@ export async function updatePlanningMediaMetadata(
     >
   >
 ): Promise<void> {
+  if (await hasSupabaseFiles()) return; // The caller saves the local store through Supabase.
   const isVerifiedFirebase = Boolean(auth.currentUser?.uid && auth.currentUser?.emailVerified);
   if (!isVerifiedFirebase) return;
 
@@ -552,6 +582,7 @@ export async function deletePlanningMediaAsset(
   asset: PlanningMediaAsset
 ): Promise<void> {
   await deleteLocalBlob(asset.id);
+  if (asset.storagePath.startsWith('supabase://')) { await deleteCloudFile(asset.storagePath); return; }
   const isVerifiedFirebase = Boolean(auth.currentUser?.uid && auth.currentUser?.emailVerified);
   if (!isVerifiedFirebase || asset.localOnly) return;
 
@@ -572,6 +603,18 @@ export async function deletePlanningMediaAsset(
 }
 
 export function subscribePlanningMedia(
+  institutionId: string,
+  onAssets: (assets: PlanningMediaAsset[]) => void
+): () => void {
+  let stopped = false;
+  let unsubscribe = () => {};
+  void hasSupabaseFiles().then((enabled) => {
+    if (!stopped && !enabled) unsubscribe = subscribeLegacyPlanningMedia(institutionId, onAssets);
+  });
+  return () => { stopped = true; unsubscribe(); };
+}
+
+function subscribeLegacyPlanningMedia(
   institutionId: string,
   onAssets: (assets: PlanningMediaAsset[]) => void
 ): () => void {

@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrainCircuit,
@@ -930,7 +931,7 @@ const Jornada360ModalInner: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(tasks));
+      setCloudLocalItem(storageKey, JSON.stringify(tasks));
     } catch {
       // Ignore storage error
     }

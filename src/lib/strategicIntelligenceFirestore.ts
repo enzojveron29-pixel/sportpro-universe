@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   collection,
   deleteDoc,
@@ -131,7 +132,7 @@ export function saveLocalStrategicBundle(
 ): void {
   if (typeof window === 'undefined' || !institutionId) return;
   try {
-    window.localStorage.setItem(
+    setCloudLocalItem(
       getStrategicStorageKey(institutionId),
       JSON.stringify(stripUndefinedDeep(bundle))
     );

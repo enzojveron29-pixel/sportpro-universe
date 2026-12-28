@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../cloudLocalWrite';
 import { recordQuickAttendanceLocal } from '../attendanceQuickSync';
 import type { BookingsStoreState, BookingSlot } from '../bookingsUtils';
 import type { CalendarEvent } from '../calendarUtils';
@@ -86,7 +87,7 @@ function safeReadJson<T>(key: string, fallback: T): T {
 
 function safeWriteJson(key: string, val: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(val));
+    setCloudLocalItem(key, JSON.stringify(val));
   } catch {
     // ignore storage quota errors
   }

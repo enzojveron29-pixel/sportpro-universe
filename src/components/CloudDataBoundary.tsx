@@ -12,15 +12,16 @@ export function CloudDataBoundary({ children }: { children: React.ReactNode }) {
   const [importing, setImporting] = useState(false);
   const cloud = useSyncExternalStore(subscribeCloud, getCloudState, getCloudState);
   const id = user ? activeInstitution.id : '';
+  const uid = user?.uid;
 
   useEffect(() => onAuthStateChanged(auth, (u) => setFirebaseUid(u?.uid ?? null)), []);
   useEffect(() => {
-    if (!id || !firebaseUid) { stopCloud(); return; }
+    if (!id || !uid || firebaseUid === undefined) { stopCloud(); return; }
     void startCloud(id);
     return stopCloud;
-  }, [id, firebaseUid]);
+  }, [id, uid, firebaseUid]);
 
-  if (id && (firebaseUid === undefined || (firebaseUid && (!cloud || cloud.institutionId !== id || cloud.loading)))) {
+  if (id && (firebaseUid === undefined || !cloud || cloud.institutionId !== id || cloud.loading)) {
     return <div className="min-h-screen grid place-items-center bg-slate-950 text-slate-200">Cargando datos de la nube…</div>;
   }
   const pending = cloud && cloud.institutionId === id ? Object.entries(cloud.entries).filter(([, e]) => e.pending) : [];
@@ -38,11 +39,10 @@ export function CloudDataBoundary({ children }: { children: React.ReactNode }) {
   return <>
     {children}
     {id && <details className="fixed bottom-3 left-3 z-[9999] max-w-sm rounded-lg border border-slate-600 bg-slate-900 p-2 text-xs text-slate-100 shadow-lg">
-      <summary className="cursor-pointer font-semibold">Nube · {!firebaseUid ? 'sin sesión Firebase' : cloud?.error ? 'sin conexión' : saving ? 'guardando' : pending.length ? `${pending.length} pendientes` : 'conectada'}</summary>
+      <summary className="cursor-pointer font-semibold">Nube · {cloud?.error ? 'sin conexión' : saving ? 'guardando' : pending.length ? `${pending.length} pendientes` : 'conectada'}</summary>
       <div className="mt-2 max-h-64 space-y-2 overflow-auto">
-        {!firebaseUid && <p>Ingresá con una cuenta de Firebase para sincronizar los datos de esta institución.</p>}
         {cloud?.error && <p>{cloud.error}</p>}
-        {firebaseUid && <button className="underline" onClick={() => void startCloud(id)}>Recargar estado</button>}
+        <button className="underline" onClick={() => void startCloud(id)}>Recargar estado</button>
         {pending.length > 0 && <p>Elegí qué copia conservar para cada área. Subir una copia local reemplaza la versión de nube de esa área.</p>}
         {pending.some(([, e]) => !e.revision) && <button disabled={importing} className="underline" onClick={() => void uploadMissing()}>{importing ? 'Subiendo…' : 'Subir áreas sin copia en la nube'}</button>}
         {pending.map(([key, entry]) => <div key={key} className="rounded border border-slate-600 p-2">

@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   collection,
   doc,
@@ -619,7 +620,7 @@ export async function saveChatUserPrefsRemote(
   prefs: ChatUserPrefs
 ): Promise<void> {
   try {
-    localStorage.setItem(`sportpro_chat_prefs_${institutionId}_${uid}`, JSON.stringify(prefs));
+    setCloudLocalItem(`sportpro_chat_prefs_${institutionId}_${uid}`, JSON.stringify(prefs));
   } catch {
     // Ignore storage quota
   }

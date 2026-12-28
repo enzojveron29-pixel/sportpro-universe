@@ -817,7 +817,7 @@ export function saveGymWorkoutSettings(
   settings: GymWorkoutSettings
 ): void {
   try {
-    window.localStorage.setItem(
+    setCloudLocalItem(
       getGymWorkoutSettingsKey(institutionId),
       JSON.stringify(settings)
     );
@@ -849,7 +849,7 @@ export function saveGymLiveDraft(
   draft: GymLiveWorkoutDraft
 ): void {
   try {
-    window.localStorage.setItem(getGymLiveDraftKey(institutionId), JSON.stringify(draft));
+    setCloudLocalItem(getGymLiveDraftKey(institutionId), JSON.stringify(draft));
   } catch {
     // ignore
   }

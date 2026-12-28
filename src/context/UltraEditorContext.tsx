@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../lib/cloudLocalWrite';
 import React, {
   createContext,
   useCallback,
@@ -313,7 +314,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // Persist local caches cleanly
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_PUBLISHED_KEY, JSON.stringify(publishedBundle));
+      setCloudLocalItem(STORAGE_PUBLISHED_KEY, JSON.stringify(publishedBundle));
     } catch {
       // Ignore quota errors
     }
@@ -321,7 +322,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(draftBundle));
+      setCloudLocalItem(STORAGE_DRAFT_KEY, JSON.stringify(draftBundle));
     } catch {
       // Ignore
     }
@@ -329,7 +330,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_VERSIONS_KEY, JSON.stringify(versions.slice(0, 60)));
+      setCloudLocalItem(STORAGE_VERSIONS_KEY, JSON.stringify(versions.slice(0, 60)));
     } catch {
       // Ignore
     }
@@ -337,7 +338,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_BACKUPS_KEY, JSON.stringify(backups.slice(0, 25)));
+      setCloudLocalItem(STORAGE_BACKUPS_KEY, JSON.stringify(backups.slice(0, 25)));
     } catch {
       // Ignore
     }
@@ -345,7 +346,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_MEDIA_KEY, JSON.stringify(mediaLibrary.slice(0, 80)));
+      setCloudLocalItem(STORAGE_MEDIA_KEY, JSON.stringify(mediaLibrary.slice(0, 80)));
     } catch {
       // Ignore
     }
@@ -353,7 +354,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_CAMPAIGNS_KEY, JSON.stringify(campaigns.slice(0, 50)));
+      setCloudLocalItem(STORAGE_CAMPAIGNS_KEY, JSON.stringify(campaigns.slice(0, 50)));
     } catch {
       // Ignore
     }
@@ -361,7 +362,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_AUTOLOGS_KEY, JSON.stringify(automationLogs.slice(0, 80)));
+      setCloudLocalItem(STORAGE_AUTOLOGS_KEY, JSON.stringify(automationLogs.slice(0, 80)));
     } catch {
       // Ignore
     }
@@ -514,7 +515,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (docs.length > 0) {
           setCustomRecords(docs);
           try {
-            localStorage.setItem(key, JSON.stringify(docs));
+            setCloudLocalItem(key, JSON.stringify(docs));
           } catch {
             // Ignore
           }
@@ -1195,7 +1196,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const nextList = [rec, ...customRecords];
       setCustomRecords(nextList);
       try {
-        localStorage.setItem(`${STORAGE_CUSTOM_RECORDS_PREFIX}${activeInstitution.id}`, JSON.stringify(nextList));
+        setCloudLocalItem(`${STORAGE_CUSTOM_RECORDS_PREFIX}${activeInstitution.id}`, JSON.stringify(nextList));
       } catch {
         // Ignore
       }
@@ -1228,7 +1229,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const nextList = customRecords.map((r) => (r.id === recordId ? { ...r, data, updatedAtISO: nowISO } : r));
       setCustomRecords(nextList);
       try {
-        localStorage.setItem(`${STORAGE_CUSTOM_RECORDS_PREFIX}${activeInstitution.id}`, JSON.stringify(nextList));
+        setCloudLocalItem(`${STORAGE_CUSTOM_RECORDS_PREFIX}${activeInstitution.id}`, JSON.stringify(nextList));
       } catch {
         // Ignore
       }
@@ -1242,7 +1243,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const nextList = customRecords.filter((r) => r.id !== recordId);
       setCustomRecords(nextList);
       try {
-        localStorage.setItem(`${STORAGE_CUSTOM_RECORDS_PREFIX}${activeInstitution.id}`, JSON.stringify(nextList));
+        setCloudLocalItem(`${STORAGE_CUSTOM_RECORDS_PREFIX}${activeInstitution.id}`, JSON.stringify(nextList));
       } catch {
         // Ignore
       }

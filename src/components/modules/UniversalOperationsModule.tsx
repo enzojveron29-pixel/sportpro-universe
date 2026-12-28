@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useMemo, useState } from 'react';
 import { BulkImportButton } from '../bulkImport/BulkImportButton';
 import {
@@ -174,7 +175,7 @@ export const UniversalOperationsModule: React.FC = () => {
     setPinnedCodes((prev) => {
       const next = prev.includes(code) ? prev.filter((c) => c !== code) : [code, ...prev];
       try {
-        localStorage.setItem('sportpro_pinned_gestiones', JSON.stringify(next));
+        setCloudLocalItem('sportpro_pinned_gestiones', JSON.stringify(next));
       } catch {
         // Ignore storage quota
       }

@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 export type MediaKind = 'image' | 'gif' | 'video';
 
 export interface MediaAttachment {
@@ -137,12 +138,12 @@ function writeRegistry(reg: Record<string, MediaAttachment[]>): void {
   try {
     // Keep up to 120 most recent entries to stay comfortably within localStorage quota
     const entries = Object.entries(reg).slice(-120);
-    localStorage.setItem(REGISTRY_KEY, JSON.stringify(Object.fromEntries(entries)));
+    setCloudLocalItem(REGISTRY_KEY, JSON.stringify(Object.fromEntries(entries)));
   } catch {
     // fallback: strip ephemeral or oldest entries
     try {
       const entries = Object.entries(reg).slice(-30);
-      localStorage.setItem(REGISTRY_KEY, JSON.stringify(Object.fromEntries(entries)));
+      setCloudLocalItem(REGISTRY_KEY, JSON.stringify(Object.fromEntries(entries)));
     } catch {
       // ignore
     }

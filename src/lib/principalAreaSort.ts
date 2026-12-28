@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { useCallback, useEffect, useState } from 'react';
 import { getPrincipalAreaForAreaId, type PrincipalAreaDef } from './platformHierarchy';
 import { FUNCTIONS_COUNT_BY_AREA_ID } from './platformCatalogExplorer';
@@ -53,7 +54,7 @@ export function loadPrincipalAreaSortMode(): PrincipalAreaSortMode {
 
 export function savePrincipalAreaSortMode(mode: PrincipalAreaSortMode): void {
   try {
-    window.localStorage.setItem(SORT_STORAGE_KEY, mode);
+    setCloudLocalItem(SORT_STORAGE_KEY, mode);
     window.dispatchEvent(new CustomEvent(SYNC_EVENT));
   } catch {
     // ignore storage errors
@@ -85,7 +86,7 @@ export function recordPrincipalAreaUsage(areaOrPrincipalId: string): void {
       count: prev.count + 1,
       lastUsedAt: Date.now(),
     };
-    window.localStorage.setItem(USAGE_STORAGE_KEY, JSON.stringify(map));
+    setCloudLocalItem(USAGE_STORAGE_KEY, JSON.stringify(map));
     window.dispatchEvent(new CustomEvent(SYNC_EVENT));
   } catch {
     // ignore storage errors

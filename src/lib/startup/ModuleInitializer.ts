@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../cloudLocalWrite';
 import { SYSTEM_AREAS, SYSTEM_MODULES } from '../../data/catalog';
 
 export interface StorageVerificationResult {
@@ -20,7 +21,7 @@ export function verifyStorageAvailability(): StorageVerificationResult {
 
   try {
     const probeKey = '__sp_boot_probe__';
-    window.localStorage.setItem(probeKey, '1');
+    setCloudLocalItem(probeKey, '1');
     window.localStorage.removeItem(probeKey);
     localStorageOk = true;
   } catch {

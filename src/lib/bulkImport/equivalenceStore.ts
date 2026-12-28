@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../cloudLocalWrite';
 import {
   collection,
   doc,
@@ -42,7 +43,7 @@ export function loadLocalEquivalenceRules(institutionId: string): EquivalenceRul
 
 export function saveLocalEquivalenceRules(institutionId: string, rules: EquivalenceRule[]): void {
   try {
-    localStorage.setItem(getEquivStorageKey(institutionId), JSON.stringify(rules.slice(0, 400)));
+    setCloudLocalItem(getEquivStorageKey(institutionId), JSON.stringify(rules.slice(0, 400)));
   } catch {
     // non-blocking
   }
@@ -282,7 +283,7 @@ export async function recordImportHistory(
   const existing = loadLocalImportHistory(record.institutionId);
   const next = [record, ...existing.filter((h) => h.id !== record.id)].slice(0, 60);
   try {
-    localStorage.setItem(getHistoryStorageKey(record.institutionId), JSON.stringify(next));
+    setCloudLocalItem(getHistoryStorageKey(record.institutionId), JSON.stringify(next));
   } catch {
     // non-blocking
   }
