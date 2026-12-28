@@ -62,6 +62,7 @@ import { SuperadminConsole } from './components/modules/SuperadminConsole';
 import { DashboardAndHomeModules } from './components/modules/DashboardAndHomeModules';
 import { AlertCenterModule } from './components/modules/AlertCenterModule';
 import { DataQualityModule } from './components/modules/DataQualityModule';
+import { ContingencyModule, CapacitySimulatorModule, SyncMonitorModule } from './components/modules/OperationsToolsModules';
 import { AthletePortalModule } from './components/modules/AthletePortalModule';
 import { LivePulseModule } from './components/modules/LivePulseModule';
 import { UniversalOperationsModule } from './components/modules/UniversalOperationsModule';
@@ -254,6 +255,9 @@ const ModuleViewport: React.FC = React.memo(() => {
     if (effectiveModuleId === 'emergencias') return <EmergencyModule />;
     if (effectiveModuleId === 'alertas') return <AlertCenterModule />;
     if (effectiveModuleId === 'calidad_registros') return <DataQualityModule />;
+    if (effectiveModuleId === 'planes_contingencia') return <ContingencyModule />;
+    if (effectiveModuleId === 'simulador_aforo') return <CapacitySimulatorModule />;
+    if (effectiveModuleId === 'monitor_sincronizacion') return <SyncMonitorModule />;
     if (effectiveModuleId === 'portal_deportista') return <AthletePortalModule />;
     if (effectiveModuleId === 'pulso_vivo') return <LivePulseModule mode="pulso" />;
     if (effectiveModuleId === 'comando_vivo') return <LivePulseModule mode="comando" />;

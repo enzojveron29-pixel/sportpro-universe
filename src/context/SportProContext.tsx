@@ -707,6 +707,7 @@ interface SportProContextValue {
   offlineSimulated: boolean;
   setOfflineSimulated: (v: boolean) => void;
   offlineQueue: OfflineAction[];
+  syncingOfflineQueue: boolean;
   syncOfflineQueue: () => void;
   wsConnected: boolean;
   onlinePeersCount: number;
@@ -1789,6 +1790,10 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [offlineSimulated, setOfflineSimulated] = useState(false);
   const [offlineQueue, setOfflineQueue] = useState<OfflineAction[]>([]);
+  const offlineQueueRef = useRef(offlineQueue);
+  offlineQueueRef.current = offlineQueue;
+  const [syncingOfflineQueue, setSyncingOfflineQueue] = useState(false);
+  const syncingOfflineQueueRef = useRef(false);
 
   // WebSocket Real-Time Client
   const wsRef = useRef<WebSocket | null>(null);
@@ -2491,7 +2496,18 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
         setModuleItems((prev) => {
           const others = prev.filter((item) => item.institutionId !== instId);
-          return [...docs, ...others];
+          const visible = new Map(docs.map(item => [item.id, item]));
+          for (const action of offlineQueueRef.current) {
+            const p = action.payload;
+            if (p?.institutionId !== instId || p?.createdBy !== fbUser.uid) continue;
+            if (p.operation === 'update' && typeof p.itemId === 'string' && p.patch && typeof p.patch === 'object') {
+              const current = visible.get(p.itemId);
+              if (current) visible.set(p.itemId, { ...current, ...p.patch } as ModuleItem);
+            } else if (typeof p.id === 'string' && typeof p.moduleId === 'string' && typeof p.title === 'string') {
+              visible.set(p.id, p as unknown as ModuleItem);
+            }
+          }
+          return [...visible.values(), ...others];
         });
       },
       (err) => {
@@ -3873,7 +3889,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         status: input.status,
         metricValue: input.metricValue,
         dateStr: input.dateStr ?? now.slice(0, 10),
-        createdBy: user?.uid ?? 'local_user',
+        createdBy: auth.currentUser?.uid ?? user?.uid ?? 'local_user',
         deleted: false,
         createdAt: now,
         updatedAt: now,
@@ -3911,13 +3927,36 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             updatedAt: serverTimestamp(),
           });
         } catch {
-          // Local state stays responsive
+          const queued = { ...newItem, createdBy: auth.currentUser?.uid || newItem.createdBy };
+          setOfflineQueue(prev => [...prev, { id: queued.id, label: 'Crear en ' + input.moduleId + ': ' + input.title,
+            moduleId: input.moduleId, createdAt: now, payload: queued as unknown as Record<string, unknown> }]);
         }
       }
       return newItem.id;
     },
     [activeInstitution.id, user?.uid, offlineSimulated, logAudit]
   );
+
+  const persistModulePatch = useCallback(async (itemId: string, patch: Record<string, unknown>) => {
+    const uid = auth.currentUser?.uid || user?.uid;
+    if (!uid) return;
+    const waiting = offlineQueue.some(a => a.payload?.institutionId === activeInstitution.id &&
+      (a.payload?.itemId === itemId || a.payload?.id === itemId));
+    if (!waiting && auth.currentUser?.emailVerified && navigator.onLine && !offlineSimulated) {
+      try {
+        await updateDoc(doc(db, 'institutions', activeInstitution.id, 'module_items', itemId), {
+          ...patch, updatedAt: serverTimestamp(),
+        });
+        return;
+      } catch { /* Retain the change for a later retry. */ }
+    }
+    const now = new Date().toISOString();
+    setOfflineQueue(prev => [...prev, {
+      id: 'patch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+      label: 'Actualizar registro ' + itemId, moduleId: activeModuleId, createdAt: now,
+      payload: { operation: 'update', institutionId: activeInstitution.id, createdBy: uid, itemId, patch },
+    }]);
+  }, [activeInstitution.id, activeModuleId, user?.uid, offlineSimulated, offlineQueue]);
 
   const updateModuleItemStatus = useCallback(
     async (itemId: string, status: string) => {
@@ -3926,18 +3965,9 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         prev.map((item) => (item.id === itemId ? { ...item, status, updatedAt: new Date().toISOString() } : item))
       );
       logAudit('Actualización', activeModuleId, `Cambio de estado a "${status}" en ${itemId}`);
-      if (auth.currentUser?.emailVerified) {
-        try {
-          await updateDoc(doc(db, 'institutions', activeInstitution.id, 'module_items', itemId), {
-            status,
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Ignore if local seed
-        }
-      }
+      await persistModulePatch(itemId, { status });
     },
-    [activeInstitution.id, activeModuleId, logAudit]
+    [activeModuleId, logAudit, persistModulePatch]
   );
 
   const updateModuleItem = useCallback(
@@ -3952,18 +3982,9 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         )
       );
       logAudit('Edición Ficha 360°', activeModuleId, `Registro actualizado (${itemId})`);
-      if (auth.currentUser?.emailVerified) {
-        try {
-          await updateDoc(doc(db, 'institutions', activeInstitution.id, 'module_items', itemId), {
-            ...patch,
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Ignore if local seed
-        }
-      }
+      await persistModulePatch(itemId, patch);
     },
-    [activeInstitution.id, activeModuleId, logAudit]
+    [activeModuleId, logAudit, persistModulePatch]
   );
 
   const softDeleteModuleItem = useCallback(
@@ -3973,8 +3994,9 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         prev.map((item) => (item.id === itemId ? { ...item, deleted: true, updatedAt: new Date().toISOString() } : item))
       );
       logAudit('Envío a Papelera', activeModuleId, `Elemento movido a Papelera (${itemId})`);
+      await persistModulePatch(itemId, { deleted: true });
     },
-    [activeModuleId, logAudit]
+    [activeModuleId, logAudit, persistModulePatch]
   );
 
   const restoreModuleItem = useCallback(
@@ -3984,8 +4006,9 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         prev.map((item) => (item.id === itemId ? { ...item, deleted: false, updatedAt: new Date().toISOString() } : item))
       );
       logAudit('Restauración', 'papelera', `Elemento restaurado desde Papelera (${itemId})`);
+      await persistModulePatch(itemId, { deleted: false });
     },
-    [logAudit]
+    [logAudit, persistModulePatch]
   );
 
   const permanentlyDeleteModuleItem = useCallback(
@@ -4285,14 +4308,30 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const syncOfflineQueue = useCallback(() => {
-    setOfflineSimulated(false);
-    const pending = [...offlineQueue];
-    if (pending.length > 0 && auth.currentUser?.emailVerified && navigator.onLine) {
+    if (syncingOfflineQueueRef.current || !auth.currentUser?.emailVerified || !navigator.onLine) return;
+    const uid = auth.currentUser.uid;
+    const pending = offlineQueue.filter(action =>
+      action.payload?.institutionId === activeInstitution.id && action.payload?.createdBy === uid);
+    if (pending.length > 0) {
+      setOfflineSimulated(false);
+      syncingOfflineQueueRef.current = true;
+      setSyncingOfflineQueue(true);
       void (async () => {
-        const failed: OfflineAction[] = [];
+        const sent = new Set<string>();
         for (const action of pending) {
+          if (action.payload?.operation === 'update') {
+            const { itemId, patch } = action.payload;
+            if (typeof itemId !== 'string' || !patch || typeof patch !== 'object') break;
+            try {
+              await updateDoc(doc(db, 'institutions', activeInstitution.id, 'module_items', itemId), {
+                ...patch, updatedAt: serverTimestamp(),
+              });
+              sent.add(action.id);
+            } catch { break; }
+            continue;
+          }
           const p = action.payload as Partial<ModuleItem> | undefined;
-          if (!p?.id || !p.institutionId || !p.moduleId || !p.areaId || !p.title || !p.status) continue;
+          if (!p?.id || !p.institutionId || !p.moduleId || !p.areaId || !p.title || !p.status) break;
           try {
             await setDoc(doc(db, 'institutions', p.institutionId, 'module_items', p.id), {
               id: p.id,
@@ -4310,22 +4349,22 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
-          } catch {
-            failed.push(action);
-          }
+            sent.add(action.id);
+          } catch { break; /* Keep this and later operations for a retry in order. */ }
         }
-        setOfflineQueue(failed);
+        setOfflineQueue(prev => prev.filter(action => !sent.has(action.id)));
+        syncingOfflineQueueRef.current = false;
+        setSyncingOfflineQueue(false);
         logAudit(
           'Sincronización Offline',
           'sistema',
-          `Cola offline sincronizada (${pending.length - failed.length}/${pending.length} operaciones enviadas a la nube).`
+          `Cola offline sincronizada (${sent.size}/${pending.length} operaciones enviadas a la nube).`
         );
       })();
       return;
     }
-    setOfflineQueue([]);
-    logAudit('Sincronización Offline', 'sistema', `Cola offline procesada (${pending.length} registros consolidados).`);
-  }, [offlineQueue, logAudit]);
+    setOfflineSimulated(false);
+  }, [offlineQueue, activeInstitution.id, logAudit]);
 
   const updateUserNotifPrefs = useCallback(
     (patch: Partial<UserNotificationPreferences>) => {
@@ -5092,6 +5131,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       offlineSimulated,
       setOfflineSimulated,
       offlineQueue,
+      syncingOfflineQueue,
       syncOfflineQueue,
       wsConnected,
       onlinePeersCount,
@@ -5322,6 +5362,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       musicPipMinimized,
       offlineSimulated,
       offlineQueue,
+      syncingOfflineQueue,
       syncOfflineQueue,
       wsConnected,
       onlinePeersCount,
