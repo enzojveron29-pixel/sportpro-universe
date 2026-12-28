@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cloudFileObjectUrl, deleteCloudFile } from '../../lib/cloudFiles';
 import {
   Activity,
   BarChart3,
@@ -358,21 +359,24 @@ export const VideoLabModule: React.FC = () => {
     if (activeVideo?.streamUrl) {
       return undefined;
     }
-    if (activeVideo?.localMediaKey) {
-      void getVideoBlobUrlLocal(activeVideo.localMediaKey).then((url) => {
+    if (activeVideo?.storagePath || activeVideo?.localMediaKey) {
+      const load = activeVideo.storagePath
+        ? cloudFileObjectUrl(activeVideo.storagePath)
+        : getVideoBlobUrlLocal(activeVideo.localMediaKey!);
+      void load.then((url) => {
         if (!active) {
           if (url) URL.revokeObjectURL(url);
           return;
         }
         createdBlobUrl = url;
         setResolvedLocalBlobUrl(url);
-      });
+      }).catch(() => { if (active) notify('No se pudo abrir el video desde la nube.'); });
     }
     return () => {
       active = false;
       if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     };
-  }, [activeVideo?.id, activeVideo?.streamUrl, activeVideo?.localMediaKey]);
+  }, [activeVideo?.id, activeVideo?.streamUrl, activeVideo?.localMediaKey, activeVideo?.storagePath, notify]);
 
   const effectiveVideoUrl = useMemo(() => {
     if (!activeVideo) return null;
@@ -1107,7 +1111,11 @@ export const VideoLabModule: React.FC = () => {
                     updateWorkspace((prev) => ({ ...prev, videos: [copy, ...prev.videos] }));
                     notify('Video duplicado en la biblioteca.');
                   }}
-                  onDeleteVideo={(video) => {
+                  onDeleteVideo={async (video) => {
+                    if (video.storagePath && !workspace.videos.some((v) => v.id !== video.id && v.storagePath === video.storagePath)) {
+                      try { await deleteCloudFile(video.storagePath); }
+                      catch { notify('No se pudo eliminar el archivo de la nube.'); return; }
+                    }
                     if (video.serverFileId) {
                       void deleteServerVideoFile(activeInstitution.id, video.serverFileId, effectiveRole).then(
                         refreshStorage

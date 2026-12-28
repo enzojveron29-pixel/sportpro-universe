@@ -30,6 +30,7 @@ export type VideoLabEventKind = 'Partido' | 'Entrenamiento' | 'Scouting' | 'Otro
 export type VideoLabVisibility = 'staff' | 'team' | 'shared_athletes';
 export type VideoLabStorageMode =
   | 'server_chunked'
+  | 'firebase'
   | 'indexeddb'
   | 'external_url'
   | 'youtube'
@@ -90,6 +91,7 @@ export interface VideoLabVideoAsset {
   lastOpenedAtISO?: string;
   storageMode: VideoLabStorageMode;
   serverFileId?: string;
+  storagePath?: string;
   streamUrl?: string;
   youtubeId?: string;
   localMediaKey?: string;

@@ -12,7 +12,8 @@ El puente cubre las claves de institución enumeradas en `src/lib/cloudLocalStor
 
 ## Pendiente
 
-- Los archivos que `server.ts` guarda en disco y los archivos grandes requieren una integración de almacenamiento de archivos. El puente de Firestore limita cada copia a 6 MB.
+- Las nuevas cargas de VideoLab están preparadas para Firebase Storage. La consola del proyecto indica que Storage requiere el plan Blaze con facturación por uso. Hasta activarlo y contar con una sesión Firebase, estas cargas no funcionarán. No se activó facturación.
+- Los videos existentes y otros archivos que `server.ts` guarda en disco todavía no se migraron. Los módulos que usan almacenamiento local como alternativa siguen dependiendo de ese almacenamiento. El puente de Firestore limita cada copia a 6 MB.
 - Quedan datos locales fuera de las claves conectadas, incluidas preferencias personales y borradores. No se suben mediante este puente.
 - La disponibilidad del guardado depende de la sesión y del acceso que tenga la aplicación al proyecto Firebase. Si falla, el panel muestra el error y conserva la copia local.
 - No se han migrado datos reales ni activado facturación desde esta sesión.

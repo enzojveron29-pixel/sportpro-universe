@@ -1,3 +1,4 @@
+import { uploadCloudFile } from './cloudFiles';
 import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -214,128 +215,20 @@ export async function uploadVideoChunked(params: {
   signal?: AbortSignal;
   onProgress?: (pct: number, uploadedBytes: number, totalBytes: number) => void;
 }): Promise<{
-  storageMode: 'server_chunked' | 'indexeddb';
-  serverFileId?: string;
-  streamUrl?: string;
-  localMediaKey?: string;
+  storageMode: 'firebase';
+  storagePath: string;
 }> {
-  const { file, institutionId, actorUid, actorRole, visibility, allowedAthleteIds, signal, onProgress } = params;
-  const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB chunks
-  const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
-
-  // Always save an IndexedDB mirror if file <= 250 MB for snappy local scrub/offline resilience
-  let localKey: string | undefined;
-  if (file.size <= 250 * 1024 * 1024) {
-    localKey = `vblob_${institutionId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    await saveVideoBlobLocal(localKey, file);
-  }
-
-  try {
-    const initRes = await fetch('/api/videolab/upload/init', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
-      body: JSON.stringify({
-        institutionId,
-        fileName: file.name,
-        mimeType: file.type || 'video/mp4',
-        totalSizeBytes: file.size,
-        totalChunks,
-        actorUid,
-        actorRole,
-        visibility,
-        allowedAthleteIds,
-      }),
-    });
-
-    if (!initRes.ok) {
-      const errData = (await initRes.json().catch(() => ({}))) as { error?: string };
-      if (initRes.status === 400 || initRes.status === 403 || initRes.status === 413) {
-        throw new Error(errData.error || 'No se pudo iniciar la carga del video.');
-      }
-      throw new Error('BACKEND_UNAVAILABLE');
-    }
-
-    const { uploadId } = (await initRes.json()) as { uploadId: string };
-    let uploadedBytes = 0;
-
-    for (let idx = 0; idx < totalChunks; idx += 1) {
-      if (signal?.aborted) {
-        throw new Error('Carga cancelada por el usuario.');
-      }
-      const start = idx * CHUNK_SIZE;
-      const end = Math.min(file.size, start + CHUNK_SIZE);
-      const slice = file.slice(start, end);
-      const buf = await slice.arrayBuffer();
-
-      const chunkRes = await fetch('/api/videolab/upload/chunk', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'x-upload-id': uploadId,
-          'x-chunk-index': String(idx),
-        },
-        signal,
-        body: buf,
-      });
-
-      if (!chunkRes.ok) {
-        const errData = (await chunkRes.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errData.error || `Error subiendo fragmento ${idx + 1}/${totalChunks}`);
-      }
-
-      uploadedBytes = end;
-      onProgress?.(Math.min(99, Math.round((uploadedBytes / file.size) * 100)), uploadedBytes, file.size);
-    }
-
-    const completeRes = await fetch('/api/videolab/upload/complete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
-      body: JSON.stringify({ uploadId, institutionId }),
-    });
-
-    if (!completeRes.ok) {
-      const errData = (await completeRes.json().catch(() => ({}))) as { error?: string };
-      throw new Error(errData.error || 'Error ensamblando video en servidor.');
-    }
-
-    const finished = (await completeRes.json()) as { fileId: string; streamUrl: string };
-    onProgress?.(100, file.size, file.size);
-
-    return {
-      storageMode: 'server_chunked',
-      serverFileId: finished.fileId,
-      streamUrl: finished.streamUrl,
-      localMediaKey: localKey,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.message !== 'BACKEND_UNAVAILABLE') {
-      if (localKey) {
-        // If failed due to permission/validation/abort, clean local mirror & rethrow
-        if (
-          err.message.includes('permiso') ||
-          err.message.includes('Formato') ||
-          err.message.includes('Cuota') ||
-          err.message.includes('cancelada')
-        ) {
-          await deleteVideoBlobLocal(localKey);
-          throw err;
-        }
-      } else {
-        throw err;
-      }
-    }
-    if (!localKey) {
-      localKey = `vblob_${institutionId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      await saveVideoBlobLocal(localKey, file);
-    }
-    onProgress?.(100, file.size, file.size);
-    return {
-      storageMode: 'indexeddb',
-      localMediaKey: localKey,
-    };
-  }
+  const { file, institutionId, signal, onProgress } = params;
+  const storagePath = await uploadCloudFile({
+    institutionId,
+    area: 'videolab',
+    file,
+    name: file.name,
+    signal,
+    onProgress: (bytes, total) => onProgress?.(total ? Math.min(99, Math.round(bytes / total * 100)) : 0, bytes, total),
+  });
+  onProgress?.(100, file.size, file.size);
+  return { storageMode: 'firebase', storagePath };
 }
 
 export async function updateServerVideoVisibility(

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { cloudFileObjectUrl } from '../../../lib/cloudFiles';
 import {
   Camera,
   Columns2,
@@ -58,31 +59,45 @@ export const VideoLabComparatorView: React.FC<VideoLabComparatorViewProps> = ({
   ]);
 
   const [resolvedBlobUrls, setResolvedBlobUrls] = useState<Record<string, string>>({});
+  const ownedUrls = useRef<string[]>([]);
+  const pendingUrls = useRef(new Set<string>());
+  const resolvedIds = useRef(new Set<string>());
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      ownedUrls.current.forEach((url) => URL.revokeObjectURL(url));
+      ownedUrls.current = [];
+      resolvedIds.current.clear();
+      pendingUrls.current.clear();
+    };
+  }, []);
   const videoElsRef = useRef<Record<number, HTMLVideoElement | null>>({});
   const simElsRef = useRef<Record<number, HTMLCanvasElement | null>>({});
   const [draftPoints, setDraftPoints] = useState<{ slotIdx: number; pts: VideoLabPoint[] } | null>(null);
 
   const activeSlots = layout === 'dual' ? slots.slice(0, 2) : slots;
 
-  // Resolve local IndexedDB video URLs for any selected slot videos
+  // Resolve each selected video once, even when another slot finishes loading.
   useEffect(() => {
-    let active = true;
-    const needed = activeSlots
+    const needed = (layout === 'dual' ? slots.slice(0, 2) : slots)
       .map((s) => videos.find((v) => v.id === s.videoId))
-      .filter((v): v is VideoLabVideoAsset => Boolean(v && v.localMediaKey && !v.streamUrl && !resolvedBlobUrls[v.id]));
+      .filter((v): v is VideoLabVideoAsset => Boolean(v && (v.localMediaKey || v.storagePath) && !v.streamUrl));
 
     needed.forEach((v) => {
-      if (!v.localMediaKey) return;
-      void getVideoBlobUrlLocal(v.localMediaKey).then((url) => {
-        if (active && url) {
+      if (pendingUrls.current.has(v.id) || resolvedIds.current.has(v.id)) return;
+      pendingUrls.current.add(v.id);
+      const load = v.storagePath ? cloudFileObjectUrl(v.storagePath) : getVideoBlobUrlLocal(v.localMediaKey!);
+      void load.then((url) => {
+        if (mounted.current && url) {
+          ownedUrls.current.push(url);
+          resolvedIds.current.add(v.id);
           setResolvedBlobUrls((prev) => ({ ...prev, [v.id]: url }));
-        }
-      });
+        } else if (url) URL.revokeObjectURL(url);
+      }).catch(() => undefined).finally(() => pendingUrls.current.delete(v.id));
     });
-    return () => {
-      active = false;
-    };
-  }, [activeSlots, videos, resolvedBlobUrls]);
+  }, [layout, slots, videos]);
 
   // Master synced clock
   useEffect(() => {
