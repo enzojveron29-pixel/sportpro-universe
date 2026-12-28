@@ -1,10 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
+const lock = path.resolve(root, git(['rev-parse', '--git-path', 'sportpro-sync.lock']));
+function acquireLock() {
+  try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); return true; }
+  catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    try { process.kill(Number(readFileSync(lock, 'utf8')), 0); return false; }
+    catch { unlinkSync(lock); writeFileSync(lock, String(process.pid), { flag: 'wx' }); return true; }
+  }
+}
+if (!acquireLock()) { console.log('[GitHub] Ya hay una sincronización activa.'); process.exit(0); }
+process.on('exit', () => { try { if (readFileSync(lock, 'utf8') === String(process.pid)) unlinkSync(lock); } catch {} });
 const split = (s) => s.split('\0').filter(Boolean);
 const rootFiles = new Set(['package.json', 'package-lock.json', 'server.ts', 'vite.config.ts', 'tsconfig.json', 'index.html', 'firebase-applet-config.json', 'firebase-blueprint.json', 'eslint.config.js', '.gitignore', '.env.example', 'README.md', 'MIGRACION-CLOUD.md', 'Abrir-SportPro.cmd', 'metadata.json', 'bun.lock']);
 function projectFile(file) {
