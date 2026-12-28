@@ -1,4 +1,3 @@
-import { uploadCloudFile } from './cloudFiles';
 import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -215,20 +214,19 @@ export async function uploadVideoChunked(params: {
   signal?: AbortSignal;
   onProgress?: (pct: number, uploadedBytes: number, totalBytes: number) => void;
 }): Promise<{
-  storageMode: 'firebase';
-  storagePath: string;
+  storageMode: 'indexeddb';
+  localMediaKey: string;
 }> {
   const { file, institutionId, signal, onProgress } = params;
-  const storagePath = await uploadCloudFile({
-    institutionId,
-    area: 'videolab',
-    file,
-    name: file.name,
-    signal,
-    onProgress: (bytes, total) => onProgress?.(total ? Math.min(99, Math.round(bytes / total * 100)) : 0, bytes, total),
-  });
+  if (signal?.aborted) throw new Error('Carga cancelada.');
+  const localMediaKey = `vblob_${institutionId}_${crypto.randomUUID()}`;
+  await saveVideoBlobLocal(localMediaKey, file);
+  if (signal?.aborted) {
+    await deleteVideoBlobLocal(localMediaKey);
+    throw new Error('Carga cancelada.');
+  }
   onProgress?.(100, file.size, file.size);
-  return { storageMode: 'firebase', storagePath };
+  return { storageMode: 'indexeddb', localMediaKey };
 }
 
 export async function updateServerVideoVisibility(

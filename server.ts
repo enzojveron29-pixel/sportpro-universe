@@ -3,6 +3,8 @@ import express, { type Request, type Response } from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
+import { createSupabaseStoreMiddleware, supabaseStoreEnabled } from './src/server/supabaseStore.ts';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -429,21 +431,22 @@ import { isActivityRegistrationApprover } from './src/lib/roleCapabilityMatrix.t
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const CHAT_UPLOADS_DIR = path.resolve(__dirname, '.chat_uploads');
+const dataRoot = process.env.VERCEL ? os.tmpdir() : __dirname;
+const CHAT_UPLOADS_DIR = path.resolve(dataRoot, '.chat_uploads');
 fs.mkdirSync(CHAT_UPLOADS_DIR, { recursive: true });
-const FEED_UPLOADS_DIR = path.resolve(__dirname, '.feed_uploads');
+const FEED_UPLOADS_DIR = path.resolve(dataRoot, '.feed_uploads');
 fs.mkdirSync(FEED_UPLOADS_DIR, { recursive: true });
-const VIDEOLAB_UPLOADS_DIR = path.resolve(__dirname, '.videolab_uploads');
+const VIDEOLAB_UPLOADS_DIR = path.resolve(dataRoot, '.videolab_uploads');
 fs.mkdirSync(VIDEOLAB_UPLOADS_DIR, { recursive: true });
-const VIDEOLAB_TMP_DIR = path.resolve(__dirname, '.videolab_tmp');
+const VIDEOLAB_TMP_DIR = path.resolve(dataRoot, '.videolab_tmp');
 fs.mkdirSync(VIDEOLAB_TMP_DIR, { recursive: true });
-const ENROLLMENT_DOCS_DIR = path.resolve(__dirname, '.enrollment_docs');
+const ENROLLMENT_DOCS_DIR = path.resolve(dataRoot, '.enrollment_docs');
 fs.mkdirSync(ENROLLMENT_DOCS_DIR, { recursive: true });
-const ENROLLMENT_LOGOS_DIR = path.resolve(__dirname, '.enrollment_logos');
+const ENROLLMENT_LOGOS_DIR = path.resolve(dataRoot, '.enrollment_logos');
 fs.mkdirSync(ENROLLMENT_LOGOS_DIR, { recursive: true });
-const RECEIPT_UPLOADS_DIR = path.resolve(__dirname, '.receipt_uploads');
+const RECEIPT_UPLOADS_DIR = path.resolve(dataRoot, '.receipt_uploads');
 fs.mkdirSync(RECEIPT_UPLOADS_DIR, { recursive: true });
-const REGISTRATION_DATA_DIR = path.resolve(__dirname, '.registration_data');
+const REGISTRATION_DATA_DIR = path.resolve(dataRoot, '.registration_data');
 fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
 const REGISTRATIONS_FILE = path.join(REGISTRATION_DATA_DIR, 'registrations.json');
 const INSTITUTIONS_FILE = path.join(REGISTRATION_DATA_DIR, 'institutions.json');
@@ -518,9 +521,11 @@ async function tryOptionalLocalOpenModel(systemInstruction: string, prompt: stri
   }
 }
 
-async function createServer() {
+export async function createServer() {
   const app = express();
   app.set('trust proxy', 1);
+  let cloudHooks: { capture: () => Record<string, unknown>; restore: (data: Record<string, unknown>) => void } | undefined;
+  app.use('/api', createSupabaseStoreMiddleware(() => cloudHooks));
   const globalJsonParser = express.json({ limit: '1mb' });
   app.use((req: Request, res: Response, next) => {
     if (req.path === '/api/ai/analyze-exercise-video') {
@@ -12832,6 +12837,7 @@ async function createServer() {
   let membershipPlanOverrides: MembershipPlanPriceOverride[] = [];
 
   function loadRegistrationsStore() {
+    if (supabaseStoreEnabled) return;
     try {
       if (!fs.existsSync(REGISTRATIONS_FILE)) return;
       const raw = fs.readFileSync(REGISTRATIONS_FILE, 'utf-8');
@@ -12849,6 +12855,7 @@ async function createServer() {
   }
 
   function persistRegistrationsStore() {
+    if (supabaseStoreEnabled) return;
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       const arr = Array.from(registrationsMap.values());
@@ -12859,6 +12866,7 @@ async function createServer() {
   }
 
   function loadInstitutionsStore() {
+    if (supabaseStoreEnabled) return;
     try {
       if (!fs.existsSync(INSTITUTIONS_FILE)) return;
       const raw = fs.readFileSync(INSTITUTIONS_FILE, 'utf-8');
@@ -12876,6 +12884,7 @@ async function createServer() {
   }
 
   function persistInstitutionsStore() {
+    if (supabaseStoreEnabled) return;
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       const arr = Array.from(institutionsMap.values());
@@ -12886,6 +12895,7 @@ async function createServer() {
   }
 
   function loadMembershipPlansStore() {
+    if (supabaseStoreEnabled) return;
     try {
       if (!fs.existsSync(MEMBERSHIP_PLANS_FILE)) return;
       const raw = fs.readFileSync(MEMBERSHIP_PLANS_FILE, 'utf-8');
@@ -12899,6 +12909,7 @@ async function createServer() {
   }
 
   function persistMembershipPlansStore() {
+    if (supabaseStoreEnabled) return;
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       fs.writeFileSync(MEMBERSHIP_PLANS_FILE, JSON.stringify(membershipPlanOverrides, null, 2), 'utf-8');
@@ -12935,6 +12946,7 @@ async function createServer() {
   const attendanceRecords: ServerAttendanceRecord[] = [];
 
   function loadAttendanceStore() {
+    if (supabaseStoreEnabled) return;
     try {
       if (!fs.existsSync(ATTENDANCE_FILE)) return;
       const raw = fs.readFileSync(ATTENDANCE_FILE, 'utf-8');
@@ -12952,6 +12964,7 @@ async function createServer() {
   }
 
   function persistAttendanceStore() {
+    if (supabaseStoreEnabled) return;
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       fs.writeFileSync(ATTENDANCE_FILE, JSON.stringify(attendanceRecords, null, 2), 'utf-8');
@@ -13486,6 +13499,7 @@ async function createServer() {
   }
 
   function loadSplashConfigStore() {
+    if (supabaseStoreEnabled) return;
     try {
       if (!fs.existsSync(SPLASH_CONFIG_FILE)) return;
       const raw = fs.readFileSync(SPLASH_CONFIG_FILE, 'utf-8');
@@ -13505,6 +13519,7 @@ async function createServer() {
   }
 
   function persistSplashConfigStore() {
+    if (supabaseStoreEnabled) return;
     try {
       if (!persistedSplashConfig) return;
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
@@ -15228,6 +15243,7 @@ async function createServer() {
         };
       };
       const persistStrict = () => {
+        if (supabaseStoreEnabled) return;
         fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
         const tmpFile = `${REGISTRATIONS_FILE}.${crypto.randomBytes(4).toString('hex')}.tmp`;
         fs.writeFileSync(tmpFile, JSON.stringify(Array.from(registrationsMap.values()), null, 2), 'utf-8');
@@ -15380,6 +15396,27 @@ async function createServer() {
     })(),
   });
 
+  cloudHooks = {
+    capture: () => ({
+      registrations: Array.from(registrationsMap.values()),
+      institutions: Array.from(institutionsMap.values()),
+      membershipPlans: membershipPlanOverrides,
+      attendance: attendanceRecords,
+      splash: persistedSplashConfig,
+    }),
+    restore: (data) => {
+      registrationsMap.clear();
+      for (const item of (Array.isArray(data.registrations) ? data.registrations : []) as ServerRegistrationRecord[]) registrationsMap.set(item.id, item);
+      institutionsMap.clear();
+      for (const item of (Array.isArray(data.institutions) ? data.institutions : []) as ServerInstitutionRecord[]) institutionsMap.set(item.id, item);
+      membershipPlanOverrides = (Array.isArray(data.membershipPlans) ? data.membershipPlans : []) as MembershipPlanPriceOverride[];
+      attendanceRecords.splice(0, attendanceRecords.length, ...((Array.isArray(data.attendance) ? data.attendance : []) as ServerAttendanceRecord[]));
+      persistedSplashConfig = (data.splash ?? null) as ServerSplashConfig | null;
+    },
+  };
+
+  // Vercel invokes the Express application per request.
+  if (process.env.VERCEL) return app;
   const server = http.createServer(app);
 
   // Vite dev middleware or static production build
@@ -15603,9 +15640,12 @@ async function createServer() {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SPORTPRO UNIVERSE server running on http://0.0.0.0:${PORT}`);
   });
+  return app;
 }
 
-createServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  createServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

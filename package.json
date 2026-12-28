@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/run-local.mjs",
     "github:sync": "node scripts/github-sync.mjs",
+    "supabase:setup": "tsx scripts/supabase-setup.ts",
     "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
@@ -29,6 +30,7 @@
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "postgres": "^4.4.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",

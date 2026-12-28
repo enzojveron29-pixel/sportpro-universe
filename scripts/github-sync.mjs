@@ -17,10 +17,10 @@ function acquireLock() {
 if (!acquireLock()) { console.log('[GitHub] Ya hay una sincronización activa.'); process.exit(0); }
 process.on('exit', () => { try { if (readFileSync(lock, 'utf8') === String(process.pid)) unlinkSync(lock); } catch {} });
 const split = (s) => s.split('\0').filter(Boolean);
-const rootFiles = new Set(['package.json', 'package-lock.json', 'server.ts', 'vite.config.ts', 'tsconfig.json', 'index.html', 'firebase-applet-config.json', 'firebase-blueprint.json', 'eslint.config.js', '.gitignore', '.env.example', 'README.md', 'MIGRACION-CLOUD.md', 'Abrir-SportPro.cmd', 'metadata.json', 'bun.lock']);
+const rootFiles = new Set(['package.json', 'package-lock.json', 'server.ts', 'vite.config.ts', 'vercel.json', 'tsconfig.json', 'index.html', 'firebase-applet-config.json', 'firebase-blueprint.json', 'eslint.config.js', '.gitignore', '.env.example', 'README.md', 'MIGRACION-CLOUD.md', 'SUPABASE-VERCEL.md', 'Abrir-SportPro.cmd', 'metadata.json', 'bun.lock']);
 function projectFile(file) {
   if (file.split('/').some((part) => part === 'node_modules' || part.startsWith('.') && part !== '.env.example' && part !== '.gitignore')) return false;
-  return rootFiles.has(file) || ['src/', 'public/', 'tests/', 'scripts/'].some((prefix) => file.startsWith(prefix));
+  return rootFiles.has(file) || ['src/', 'public/', 'tests/', 'scripts/', 'api/'].some((prefix) => file.startsWith(prefix));
 }
 function changes() {
   return [...new Set([
