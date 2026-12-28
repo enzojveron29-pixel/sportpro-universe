@@ -1,11 +1,12 @@
 import postgres from 'postgres';
 import type { NextFunction, Request, Response } from 'express';
 
-export const supabaseStoreEnabled = Boolean(process.env.SUPABASE_DATABASE_URL?.trim());
+const databaseUrl = () => process.env.SUPABASE_DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim();
+export const supabaseStoreEnabled = Boolean(databaseUrl());
 
 let connection: ReturnType<typeof postgres> | undefined;
 export function database() {
-  const url = process.env.SUPABASE_DATABASE_URL?.trim();
+  const url = databaseUrl();
   if (!url) throw new Error('Falta SUPABASE_DATABASE_URL.');
   return connection ??= postgres(url, { max: 1, prepare: false, idle_timeout: 20, connect_timeout: 15 });
 }
