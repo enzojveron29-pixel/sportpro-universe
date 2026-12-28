@@ -72,6 +72,7 @@ import {
   fetchServerVideoStorage,
   getVideoBlobUrlLocal,
   loadVideoLabWorkspace,
+  loadVideoLabWorkspaceBackup,
   saveVideoLabWorkspace,
   updateServerVideoVisibility,
 } from '../../lib/videolabStorage';
@@ -87,6 +88,7 @@ import {
 } from '../../lib/videoLabUtils';
 import { VideoLabLibraryView } from './videolab/VideoLabLibraryView';
 import { VideoLabProPlayer } from './videolab/VideoLabProPlayer';
+import { VideoLabAnalysisDesk, VideoLabEventRail, DeskEventInput } from './videolab/VideoLabAnalysisDesk';
 import {
   VideoLabTelestratorOverlay,
   VideoLabTelestratorToolbar,
@@ -202,7 +204,12 @@ export const VideoLabModule: React.FC = () => {
   );
 
   useEffect(() => {
+    let mounted = true;
     setWorkspace(loadVideoLabWorkspace(activeInstitution.id, activeInstitution.name));
+    void loadVideoLabWorkspaceBackup(activeInstitution.id).then(backup => {
+      if (mounted && backup) setWorkspace(prev => backup.updatedAtISO >= prev.updatedAtISO ? backup : prev);
+    });
+    return () => { mounted = false; };
   }, [activeInstitution.id, activeInstitution.name]);
 
   // Real-time remote Firestore sync when authenticated with verified account
@@ -223,12 +230,12 @@ export const VideoLabModule: React.FC = () => {
           institutionId: activeInstitution.id,
           updatedAtISO: new Date().toISOString(),
         };
-        saveVideoLabWorkspace(next);
-        void syncVideoLabWorkspaceToFirestore(next).catch(() => undefined);
+        void saveVideoLabWorkspace(next).then(saved => { if (!saved) notify('No se pudo guardar una copia local de VideoAnálisis.'); });
+        void syncVideoLabWorkspaceToFirestore(next).catch(() => notify('No se pudo sincronizar VideoAnálisis con la nube. Tus cambios siguen en esta sesión.'));
         return next;
       });
     },
-    [activeInstitution.id]
+    [activeInstitution.id, notify]
   );
 
   // Player Tracking AI state
@@ -480,6 +487,7 @@ export const VideoLabModule: React.FC = () => {
 
   const showPrimaryPlayer =
     activeSection === 'reproductor' ||
+    activeSection === 'ia_vision' ||
     activeSection === 'clips' ||
     activeSection === 'pizarra' ||
     activeSection === 'player_tracking' ||
@@ -814,6 +822,7 @@ export const VideoLabModule: React.FC = () => {
             <>
               {/* PRIMARY VIDEO PLAYER (Docked across Player, Clips, Telestrator, Event Tagging) */}
               {showPrimaryPlayer && activeVideo && (
+                <div className={activeSection === 'reproductor' ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_260px]' : ''}>
                 <VideoLabProPlayer
                   video={activeVideo}
                   resolvedVideoUrl={effectiveVideoUrl}
@@ -827,6 +836,11 @@ export const VideoLabModule: React.FC = () => {
                   onPlayingChange={setIsPlaying}
                   onLoopRangeChange={setLoopRange}
                   onJumpSecondsChange={(sec) => updateWorkspace((prev) => ({ ...prev, jumpSeconds: sec }))}
+                  onDurationChange={duration => {
+                    if (Math.abs((activeVideo.durationSec || 0) - duration) > 0.25) updateWorkspace(prev => ({ ...prev,
+                      videos: prev.videos.map(v => v.id === activeVideo.id ? { ...v, durationSec: duration } : v) }));
+                  }}
+                  onCaptureError={notify}
                   onAspectRatioChange={(ratio) =>
                     updateWorkspace((prev) => ({
                       ...prev,
@@ -849,6 +863,7 @@ export const VideoLabModule: React.FC = () => {
                   onCaptureFrame={(dataUrl, tSec) => {
                     const frame: VideoLabReportFrame = {
                       id: `fr_${Date.now()}`,
+                      videoId: activeVideo.id,
                       title: `${activeVideo.title} · ${formatTimecode(tSec)}`,
                       timeLabel: formatTimecode(tSec, true),
                       dataUrl,
@@ -981,6 +996,56 @@ export const VideoLabModule: React.FC = () => {
                     </>
                   }
                 />
+                {activeSection === 'reproductor' && <VideoLabEventRail clips={visibleClips.filter(c => c.videoId === activeVideo.id)} time={currentTimeSec}
+                  onSeek={time => { setIsPlaying(false); setCurrentTimeSec(time); }} />}
+                </div>
+              )}
+
+              {activeSection === 'reproductor' && activeVideo && (
+                <VideoLabAnalysisDesk key={activeVideo.id} video={activeVideo} time={currentTimeSec}
+                  clips={visibleClips} categories={workspace.tagCategories} suggestions={workspace.reviewSuggestions || []}
+                  athletes={athletes} canEdit={permissions.canTagEvents} tools={visibleNavItems.map(n => n.id)}
+                  onSeek={time => { setIsPlaying(false); setCurrentTimeSec(time); }}
+                  onOpenTool={tool => { setIsPlaying(false); setActiveSection(tool); }}
+                  onSaveProject={patch => updateWorkspace(prev => ({ ...prev, videos: prev.videos.map(v => v.id === activeVideo.id ? { ...v, ...patch, updatedAtISO: new Date().toISOString() } : v) }))}
+                  onCreateReport={ids => {
+                    const chosen = visibleClips.filter(c => c.videoId === activeVideo.id && ids.includes(c.id));
+                    if (!chosen.length) return;
+                    const counts = new Map<string, number>();
+                    chosen.forEach(c => counts.set(c.tag, (counts.get(c.tag) || 0) + 1));
+                    const summary = `Eventos registrados: ${chosen.length}\n${Array.from(counts, ([tag, n]) => `${tag}: ${n}`).join('\n')}`;
+                    const tactical = workspace.tacticalAnalyses.find(t => t.videoId === activeVideo.id);
+                    const rep: VideoLabReport = { id: `rep_${crypto.randomUUID()}`, kind: 'partido', title: `Informe de eventos · ${activeVideo.title}`,
+                      subtitle: [activeVideo.teamName, activeVideo.opponent, activeVideo.dateISO].filter(Boolean).join(' · '), videoId: activeVideo.id,
+                      summary, conclusions: '', includedClipIds: chosen.map(c => c.id), capturedFrames: capturedFrames.filter(f => f.videoId === activeVideo.id).slice(0,4),
+                      sections: tactical ? { attack: [tactical.buildupPattern, tactical.widthAndDepth].filter(Boolean).join('\n'),
+                        defense: [tactical.defensiveOrganization, tactical.pressingModel].filter(Boolean).join('\n'),
+                        transitions: [tactical.offensiveTransition, tactical.defensiveTransition].filter(Boolean).join('\n') } : undefined,
+                      createdBy: user?.displayName || 'Analista', createdAtISO: new Date().toISOString() };
+                    updateWorkspace(prev => ({ ...prev, reports: [rep, ...prev.reports] }));
+                    setActiveSection('informes'); notify('Informe creado a partir de los eventos seleccionados.');
+                  }}
+                  onUpdateClip={(id, patch) => updateWorkspace(prev => ({ ...prev, clips: prev.clips.map(c => c.id === id ? { ...c, ...patch } : c) }))}
+                  onDismissSuggestion={id => updateWorkspace(prev => ({ ...prev, reviewSuggestions: (prev.reviewSuggestions || []).map(s => s.id === id ? { ...s, status: 'dismissed', reviewedAtISO: new Date().toISOString() } : s) }))}
+                  onSaveEvent={(input: DeskEventInput) => {
+                    const category = workspace.tagCategories.find(c => c.id === input.categoryId);
+                    if (!category) return;
+                    const selected = athletes.filter(a => input.playerIds.includes(a.id));
+                    const now = new Date().toISOString();
+                    const clip: VideoLabEventClip = {
+                      id: `vc_${crypto.randomUUID()}`, videoId: activeVideo.id, startSec: input.startSec, endSec: input.endSec,
+                      timestampSec: input.timeSec, title: `${category.label}${selected[0] ? ` · ${selected[0].fullName}` : ''}`,
+                      tagCategoryId: category.id, tag: category.label, subcategory: category.subcategory, phase: category.phase,
+                      teamSide: input.teamSide, outcome: input.outcome, period: input.period, playerIds: selected.map(a => a.id),
+                      players: selected.map(a => a.jerseyNumber ? `#${a.jerseyNumber} ${a.fullName}` : a.fullName),
+                      description: input.description, comment: input.comment, tags: [category.label, input.period], color: category.color,
+                      createdBy: user?.displayName || 'Analista', createdAtISO: now, reviewedAtISO: now,
+                      origin: input.suggestionId ? 'ai_reviewed' : 'analyst',
+                    };
+                    updateWorkspace(prev => ({ ...prev, clips: [...prev.clips, clip],
+                      reviewSuggestions: (prev.reviewSuggestions || []).map(s => s.id === input.suggestionId ? { ...s, status: 'accepted', reviewedAtISO: now, clipId: clip.id } : s) }));
+                    notify('Evento confirmado y guardado en la línea de tiempo.');
+                  }} />
               )}
 
               {/* Quick Studio Switcher below player when inspecting player mode */}
@@ -1066,6 +1131,7 @@ export const VideoLabModule: React.FC = () => {
                   activeVideoId={activeVideo?.id || ''}
                   storageStatus={storageStatus}
                   onSelectVideo={(vidId, openPlayer) => {
+                    if (vidId !== activeVideoId) { setCurrentTimeSec(0); setIsPlaying(false); setLoopRange({ startSec: 0, endSec: 15, enabled: false }); }
                     setActiveVideoId(vidId);
                     updateWorkspace((prev) => ({
                       ...prev,
@@ -1076,6 +1142,7 @@ export const VideoLabModule: React.FC = () => {
                     if (openPlayer) setActiveSection('reproductor');
                   }}
                   onAddVideo={(video) => {
+                    setCurrentTimeSec(0); setIsPlaying(false); setLoopRange({ startSec: 0, endSec: 15, enabled: false });
                     updateWorkspace((prev) => ({ ...prev, videos: [video, ...prev.videos] }));
                     setActiveVideoId(video.id);
                   }}
@@ -1158,6 +1225,7 @@ export const VideoLabModule: React.FC = () => {
               {activeSection === 'clips' && activeVideo && (
                 <VideoLabClipTimeline
                   video={activeVideo}
+                  videos={visibleVideos}
                   resolvedVideoUrl={effectiveVideoUrl}
                   currentTimeSec={currentTimeSec}
                   clips={visibleClips}
@@ -1180,7 +1248,7 @@ export const VideoLabModule: React.FC = () => {
                       endSec,
                       timestampSec: startSec,
                       title,
-                      tagCategoryId: 'tag_positivas',
+                      tagCategoryId: 'tag_clip',
                       tag: 'Clip Recortado',
                       phase: 'Organización Ofensiva',
                       teamSide: 'Propio',
@@ -1397,7 +1465,7 @@ export const VideoLabModule: React.FC = () => {
                   selectedTrackId={selectedTrackId}
                   pendingPickedBox={pendingPickedBox}
                   getMediaElements={() => playerMediaRefs.current}
-                  capturedFrames={capturedFrames}
+                  capturedFrames={capturedFrames.filter(f => f.videoId === activeVideo.id)}
                   onClearPendingBox={() => setPendingPickedBox(null)}
                   onSetOverlayMode={setTrackingOverlayMode}
                   onSelectTrackId={setSelectedTrackId}
@@ -1648,7 +1716,7 @@ export const VideoLabModule: React.FC = () => {
                         summary: payload.summary,
                         conclusions: payload.conclusions,
                         includedClipIds: payload.clipIds,
-                        capturedFrames: capturedFrames.slice(0, 4),
+                        capturedFrames: capturedFrames.filter(f => f.videoId === activeVideo.id).slice(0, 4),
                         createdBy: user?.displayName || 'Analista',
                         createdAtISO: new Date().toISOString(),
                       };
@@ -1670,6 +1738,7 @@ export const VideoLabModule: React.FC = () => {
                   onCaptureComparisonFrames={(frames) => {
                     const mapped: VideoLabReportFrame[] = frames.map((f, i) => ({
                       id: `cmpfr_${Date.now()}_${i}`,
+                      videoId: activeVideo.id,
                       title: f.title,
                       timeLabel: f.timeLabel,
                       dataUrl: f.dataUrl,
@@ -1698,6 +1767,7 @@ export const VideoLabModule: React.FC = () => {
               {/* MODULE: IA & VISIÓN ARTIFICIAL */}
               {activeSection === 'ia_vision' && activeVideo && (
                 <VideoLabAIAssistantView
+                  key={activeVideo.id}
                   activeVideo={activeVideo}
                   currentTimeSec={currentTimeSec}
                   clips={visibleClips}
@@ -1709,6 +1779,11 @@ export const VideoLabModule: React.FC = () => {
                   athletes={athletes}
                   getCaptureFrameBase64={captureCurrentBase64Jpeg}
                   getVideoOrCanvasEl={() => playerMediaRefs.current}
+                  onProposeFrame={(timeSec, observation, evidenceSource) => {
+                    updateWorkspace(prev => ({ ...prev, reviewSuggestions: [{ id: `sug_${crypto.randomUUID()}`,
+                      videoId: activeVideo.id, timeSec, observation, evidenceSource, status: 'pending', createdAtISO: new Date().toISOString() }, ...(prev.reviewSuggestions || [])] }));
+                    notify('Propuesta guardada para revisión en la mesa de análisis.');
+                  }}
                   onAddTrackingSample={(sample: Omit<VideoLabTrackingSample, 'id'>) =>
                     updateWorkspace((prev) => ({
                       ...prev,
@@ -1729,10 +1804,10 @@ export const VideoLabModule: React.FC = () => {
                       title,
                       subtitle: `${activeVideo.categoryName} · ${activeVideo.competition}`,
                       videoId: activeVideo.id,
-                      summary: markdown.slice(0, 420),
-                      conclusions: 'Borrador asistido revisado en VideoLab PRO.',
+                      summary: markdown,
+                      conclusions: 'Borrador asistido pendiente de revisión del analista.',
                       includedClipIds: clipIds,
-                      capturedFrames: capturedFrames.slice(0, 4),
+                      capturedFrames: capturedFrames.filter(f => f.videoId === activeVideo.id).slice(0, 4),
                       createdBy: user?.displayName || 'Analista',
                       createdAtISO: new Date().toISOString(),
                     };
@@ -1752,8 +1827,8 @@ export const VideoLabModule: React.FC = () => {
                   activeVideo={activeVideo}
                   clips={visibleClips}
                   playlists={visiblePlaylists}
-                  reports={workspace.reports}
-                  capturedFrames={capturedFrames}
+                  reports={workspace.reports.filter(r => !r.videoId || r.videoId === activeVideo.id)}
+                  capturedFrames={capturedFrames.filter(f => f.videoId === activeVideo.id)}
                   playerTracks={workspace.playerTracks || []}
                   fieldCalibrations={workspace.fieldCalibrations || []}
                   athletes={athletes}
@@ -1800,6 +1875,7 @@ export const VideoLabModule: React.FC = () => {
                       reports: [{ ...rep, id: `rep_${Date.now()}`, createdAtISO: new Date().toISOString() }, ...prev.reports],
                     }))
                   }
+                  onUpdateReport={(id, patch) => updateWorkspace(prev => ({ ...prev, reports: prev.reports.map(r => r.id === id ? { ...r, ...patch } : r) }))}
                   onDeleteReport={(id) =>
                     updateWorkspace((prev) => ({
                       ...prev,

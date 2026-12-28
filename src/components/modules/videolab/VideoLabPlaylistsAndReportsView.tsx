@@ -46,6 +46,7 @@ interface VideoLabPlaylistsAndReportsViewProps {
   onLaunchPresentation: (playlist: VideoLabPlaylist | null, targetClips: VideoLabEventClip[]) => void;
   onSharePlaylistQR: (pl: VideoLabPlaylist) => void;
   onCreateReport: (rep: Omit<VideoLabReport, 'id' | 'createdAtISO'>) => void;
+  onUpdateReport: (id: string, patch: Partial<VideoLabReport>) => void;
   onDeleteReport: (id: string) => void;
   onNotify: (msg: string) => void;
 }
@@ -60,6 +61,14 @@ const REPORT_TYPES: Array<{ id: VideoLabReportKind; label: string }> = [
   { id: 'comparativo', label: 'Informe Comparativo' },
   { id: 'evolucion', label: 'Informe de Evolución' },
 ];
+type Sections = NonNullable<VideoLabReport['sections']>;
+const SECTION_FIELDS: Array<[keyof Sections, string]> = [ ['strengths','Fortalezas'], ['weaknesses','Debilidades'],
+  ['attack','Comportamiento ofensivo'], ['defense','Comportamiento defensivo'], ['transitions','Transiciones'],
+  ['individual','Análisis individual'], ['training','Recomendaciones de entrenamiento'] ];
+const SectionFields: React.FC<{ value: Sections; onChange: (v: Sections) => void }> = ({ value, onChange }) =>
+  <details className="space-y-2 rounded-xl border border-white/10 p-2"><summary className="cursor-pointer font-semibold text-slate-200">Secciones del análisis</summary>
+    {SECTION_FIELDS.map(([key,label]) => <label key={key} className="block text-xs text-slate-400">{label}<textarea rows={2} value={value[key] || ''} onChange={e => onChange({ ...value, [key]: e.target.value })} className="w-full rounded-lg border border-white/10 bg-[#0B0F17] p-2 text-white"/></label>)}
+  </details>;
 
 export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndReportsViewProps> = ({
   mode,
@@ -82,6 +91,7 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
   onLaunchPresentation,
   onSharePlaylistQR,
   onCreateReport,
+  onUpdateReport,
   onDeleteReport,
   onNotify,
 }) => {
@@ -98,6 +108,8 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
   const [repAthleteId, setRepAthleteId] = useState('');
   const [repSummary, setRepSummary] = useState('');
   const [repConclusions, setRepConclusions] = useState('');
+  const [repSections, setRepSections] = useState<Sections>({});
+  const [editingReport, setEditingReport] = useState<VideoLabReport | null>(null);
   const [repClipIds, setRepClipIds] = useState<string[]>(() =>
     clips.filter((c) => c.videoId === activeVideo.id).map((c) => c.id)
   );
@@ -392,6 +404,7 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
             placeholder="Conclusiones y plan de acción..."
             className="w-full px-3 py-2 rounded-xl bg-[#0B0F17] border border-white/10 text-white resize-none"
           />
+          <SectionFields value={repSections} onChange={setRepSections}/>
 
           <div className="space-y-1 max-h-36 overflow-y-auto">
             <p className="text-[11px] text-slate-400">Clips a adjuntar ({repClipIds.length}):</p>
@@ -427,6 +440,7 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
                 athleteId: repAthleteId || undefined,
                 summary: repSummary.trim(),
                 conclusions: repConclusions.trim(),
+                sections: repSections,
                 includedClipIds: repClipIds,
                 capturedFrames: capturedFrames.slice(0, 4),
                 createdBy: activeVideo.analystName,
@@ -435,6 +449,7 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
               setRepAthleteId('');
               setRepSummary('');
               setRepConclusions('');
+              setRepSections({});
               onNotify('Informe compilado y listo para exportar PDF.');
             }}
             className="w-full py-2 rounded-xl bg-[#C83246] disabled:opacity-40 text-white font-semibold cursor-pointer"
@@ -463,6 +478,7 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {canEdit && <button type="button" className="rounded-lg border border-white/10 px-2 py-1 text-slate-200" onClick={() => setEditingReport(editingReport?.id === rep.id ? null : { ...rep })}>Editar</button>}
                     <button
                       type="button"
                       onClick={() => {
@@ -510,6 +526,13 @@ export const VideoLabPlaylistsAndReportsView: React.FC<VideoLabPlaylistsAndRepor
                   </div>
                 </div>
                 {rep.summary && <p className="text-slate-300">{rep.summary}</p>}
+                {editingReport?.id === rep.id && <div className="space-y-2 rounded-xl bg-[#0B0F17] p-3">
+                  <input aria-label="Título del informe" value={editingReport.title} onChange={e => setEditingReport({...editingReport,title:e.target.value})} className="w-full rounded-lg border border-white/10 bg-[#161E2E] p-2 text-white"/>
+                  <textarea aria-label="Resumen" rows={4} value={editingReport.summary} onChange={e => setEditingReport({...editingReport,summary:e.target.value})} className="w-full rounded-lg border border-white/10 bg-[#161E2E] p-2 text-white"/>
+                  <textarea aria-label="Conclusiones" rows={3} value={editingReport.conclusions} onChange={e => setEditingReport({...editingReport,conclusions:e.target.value})} className="w-full rounded-lg border border-white/10 bg-[#161E2E] p-2 text-white"/>
+                  <SectionFields value={editingReport.sections || {}} onChange={sections => setEditingReport({...editingReport,sections})}/>
+                  <button className="rounded-lg bg-[#2E8B6D] px-3 py-2 font-semibold text-white" disabled={!editingReport.title.trim()} onClick={() => { onUpdateReport(rep.id, editingReport); setEditingReport(null); }}>Guardar cambios</button>
+                </div>}
               </div>
             );
           })}

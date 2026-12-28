@@ -11780,7 +11780,15 @@ export async function createServer() {
     fs.createReadStream(targetPath).pipe(res);
   });
 
+  app.get('/api/videolab/ai/status', (_req: Request, res: Response) => {
+    res.json({ available: Boolean(process.env.GEMINI_API_KEY?.trim() && process.env.VIDEOLAB_AI_FREE_TIER_CONFIRMED === 'true') });
+  });
+
   app.post('/api/videolab/ai/analyze', async (req: Request, res: Response) => {
+    if (process.env.VIDEOLAB_AI_FREE_TIER_CONFIRMED !== 'true') {
+      res.status(503).json({ error: 'La IA externa está desactivada hasta confirmar una cuenta de nivel gratuito. El resumen local sigue disponible.' });
+      return;
+    }
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       res.status(503).json({
@@ -11799,6 +11807,7 @@ export async function createServer() {
     };
 
     const taskType = body.taskType || 'qa';
+    const videoLabModel = process.env.VIDEOLAB_GEMINI_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
     const userPrompt = String(body.prompt || '').trim().slice(0, 2000);
     const contextObj = body.context && typeof body.context === 'object' ? body.context : {};
 
@@ -11849,11 +11858,10 @@ export async function createServer() {
       });
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: videoLabModel,
         contents: [{ role: 'user', parts }],
         config: {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -11897,7 +11905,8 @@ export async function createServer() {
       res.json({
         analysis: {
           ...parsed,
-          engineUsed: 'gemini-4-hydrogen',
+          model: videoLabModel,
+          engineUsed: videoLabModel,
           generatedAtISO: new Date().toISOString(),
           taskType,
         },

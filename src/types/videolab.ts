@@ -161,6 +161,21 @@ export interface VideoLabEventClip {
   allowedAthleteIds?: string[];
   createdBy: string;
   createdAtISO: string;
+  origin?: 'analyst' | 'ai_reviewed';
+  reviewedAtISO?: string;
+}
+
+// Suggestions stay outside the event library until an analyst confirms them.
+export interface VideoLabReviewSuggestion {
+  id: string;
+  videoId: string;
+  timeSec: number;
+  observation: string;
+  evidenceSource: string;
+  status: 'pending' | 'accepted' | 'dismissed';
+  createdAtISO: string;
+  reviewedAtISO?: string;
+  clipId?: string;
 }
 
 export interface VideoLabCompilation {
@@ -372,6 +387,7 @@ export type VideoLabReportKind =
 
 export interface VideoLabReportFrame {
   id: string;
+  videoId?: string;
   title: string;
   timeLabel: string;
   dataUrl: string;
@@ -388,6 +404,7 @@ export interface VideoLabReport {
   rivalId?: string;
   summary: string;
   conclusions: string;
+  sections?: Partial<Record<'strengths' | 'weaknesses' | 'attack' | 'defense' | 'transitions' | 'individual' | 'training', string>>;
   includedClipIds: string[];
   capturedFrames: VideoLabReportFrame[];
   createdBy: string;
@@ -499,6 +516,7 @@ export interface VideoLabWorkspaceState {
   tagCategories: VideoLabTagCategory[];
   bookmarks: VideoLabBookmark[];
   clips: VideoLabEventClip[];
+  reviewSuggestions?: VideoLabReviewSuggestion[];
   compilations: VideoLabCompilation[];
   telestrations: VideoLabTelestrationStroke[];
   telestrationSequences: VideoLabTelestrationSequence[];

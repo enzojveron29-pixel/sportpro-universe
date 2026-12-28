@@ -28,6 +28,7 @@ import {
 } from '../../../types/videolab';
 import { drawTacticalBroadcastSimFrame } from '../../../lib/videolabStorage';
 import { formatTimecode } from '../../../lib/videoLabUtils';
+import { VideoLabYouTubePlayer } from './VideoLabYouTubePlayer';
 
 interface VideoLabProPlayerProps {
   video: VideoLabVideoAsset;
@@ -47,6 +48,8 @@ interface VideoLabProPlayerProps {
   onAddBookmark: (timeSec: number, label: string, kind: VideoLabBookmark['kind']) => void;
   onUpdateShortcuts: (next: VideoLabKeyboardShortcuts) => void;
   onCaptureFrame: (dataUrl: string, timeSec: number) => void;
+  onDurationChange?: (duration: number) => void;
+  onCaptureError?: (message: string) => void;
   onVideoElementReady?: (videoEl: HTMLVideoElement | null, simCanvasEl: HTMLCanvasElement | null) => void;
 }
 
@@ -77,9 +80,12 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
   onAddBookmark,
   onUpdateShortcuts,
   onCaptureFrame,
+  onDurationChange,
+  onCaptureError,
   onVideoElementReady,
 }) => {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const simCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -100,12 +106,33 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
   const [subtitles, setSubtitles] = useState<VideoLabSubtitleTrack[]>(video.subtitles || []);
   const [activeSubtitleId, setActiveSubtitleId] = useState<string>('off');
   const [audioTracks, setAudioTracks] = useState<Array<{ id: string; label: string; enabled: boolean }>>([]);
-  const [durationSec, setDurationSec] = useState(video.durationSec || 2700);
+  const [durationSec, setDurationSec] = useState(video.durationSec || 0);
+  const [nativeAspect, setNativeAspect] = useState(16 / 9);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setViewportSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => { setNativeAspect(16 / 9); }, [video.id]);
+  const mediaWidth = Math.min(viewportSize.width, viewportSize.height * nativeAspect);
 
   useEffect(() => {
-    setDurationSec(video.durationSec || 2700);
+    setDurationSec(video.durationSec || 0);
     setSubtitles(video.subtitles || []);
   }, [video.id, video.durationSec, video.subtitles]);
+
+  // Timeline, event and comparison navigation can seek from outside the player.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !resolvedVideoUrl || el.readyState < 1) return;
+    const tolerance = isPlaying ? 0.6 : 0.001;
+    if (Math.abs(el.currentTime - currentTimeSec) > tolerance) {
+      el.currentTime = Math.max(0, Math.min(Number.isFinite(el.duration) ? el.duration : currentTimeSec, currentTimeSec));
+    }
+  }, [currentTimeSec, isPlaying, resolvedVideoUrl]);
 
   useEffect(() => {
     onVideoElementReady?.(videoRef.current, simCanvasRef.current);
@@ -141,7 +168,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
 
   // Simulation clock loop when playing tactical canvas mode
   useEffect(() => {
-    if (resolvedVideoUrl || video.youtubeId || !isPlaying) return;
+    if (resolvedVideoUrl || video.youtubeId || video.storageMode !== 'tactical_sim' || !isPlaying) return;
     let lastPerf = performance.now();
     const id = window.setInterval(() => {
       const now = performance.now();
@@ -161,6 +188,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
   }, [
     resolvedVideoUrl,
     video.youtubeId,
+    video.storageMode,
     isPlaying,
     playbackRate,
     currentTimeSec,
@@ -172,13 +200,13 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
 
   // Render sim canvas whenever clock moves
   useEffect(() => {
-    if (resolvedVideoUrl || video.youtubeId) return;
+    if (resolvedVideoUrl || video.youtubeId || video.storageMode !== 'tactical_sim') return;
     const canvas = simCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     drawTacticalBroadcastSimFrame(ctx, canvas.width, canvas.height, currentTimeSec, video.title, video.sportKind);
-  }, [resolvedVideoUrl, video.youtubeId, video.title, video.sportKind, currentTimeSec]);
+  }, [resolvedVideoUrl, video.youtubeId, video.storageMode, video.title, video.sportKind, currentTimeSec]);
 
   // Subtitle blob URLs
   const subtitleBlobUrls = useMemo(() => {
@@ -216,8 +244,10 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
 
   const captureCurrentFrame = useCallback(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1280;
-    canvas.height = 720;
+    const source = videoRef.current;
+    const ratio = source?.videoWidth && source.videoHeight ? source.videoWidth / source.videoHeight : 16 / 9;
+    canvas.width = source?.videoWidth ? Math.min(1920, source.videoWidth) : 1280;
+    canvas.height = Math.round(canvas.width / ratio);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -233,8 +263,8 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
     if (simCanvasRef.current) {
       ctx.drawImage(simCanvasRef.current, 0, 0, canvas.width, canvas.height);
       onCaptureFrame(canvas.toDataURL('image/png'), currentTimeSec);
-    }
-  }, [resolvedVideoUrl, currentTimeSec, onCaptureFrame]);
+    } else onCaptureError?.('No se puede capturar esta fuente. Abrí un archivo de video compatible.');
+  }, [resolvedVideoUrl, currentTimeSec, onCaptureFrame, onCaptureError]);
 
   const toggleFullscreen = useCallback(() => {
     const el = stageContainerRef.current;
@@ -322,6 +352,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
     >
       {/* Video Viewport with Zoom/Pan and Overlay */}
       <div
+        ref={viewportRef}
         onPointerDown={(e) => {
           if (zoom <= 1) return;
           setIsPanning(true);
@@ -341,16 +372,15 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
         }`}
       >
         <div
-          className="w-full h-full origin-center transition-transform duration-75"
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+          className="absolute left-1/2 top-1/2 origin-center"
+          style={{ width: mediaWidth || '100%', height: mediaWidth ? mediaWidth / nativeAspect : '100%',
+            transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})` }}
         >
           {video.youtubeId ? (
-            <iframe
-              title={video.title}
-              src={`https://www.youtube.com/embed/${video.youtubeId}?start=${Math.floor(currentTimeSec)}&rel=0`}
-              allowFullScreen
-              className="w-full h-full border-0"
-            />
+            <VideoLabYouTubePlayer videoId={video.youtubeId} time={currentTimeSec} playing={isPlaying} rate={playbackRate}
+              volume={volume} muted={muted} onPlaying={onPlayingChange} onTime={t => {
+                if (loopRange.enabled && t >= loopRange.endSec) onTimeChange(loopRange.startSec); else onTimeChange(t);
+              }}/>
           ) : resolvedVideoUrl ? (
             <video
               ref={videoRef}
@@ -359,8 +389,10 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
               playsInline
               onLoadedMetadata={(e) => {
                 const el = e.currentTarget;
+                if (el.videoWidth && el.videoHeight) setNativeAspect(el.videoWidth / el.videoHeight);
                 if (Number.isFinite(el.duration) && el.duration > 0) {
                   setDurationSec(el.duration);
+                  onDurationChange?.(el.duration);
                 }
                 if (currentTimeSec > 0 && Math.abs(el.currentTime - currentTimeSec) > 0.2) {
                   el.currentTime = currentTimeSec;
@@ -392,8 +424,12 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
                 <track key={sub.id} kind="subtitles" label={sub.label} srcLang={sub.lang} src={sub.url} />
               ))}
             </video>
-          ) : (
+          ) : video.storageMode === 'tactical_sim' ? (
             <canvas ref={simCanvasRef} width={1280} height={720} className="w-full h-full object-contain" />
+          ) : (
+            <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-400">
+              El video todavía no está disponible. Revisá la conexión o volvé a abrirlo desde la biblioteca.
+            </div>
           )}
 
           {/* Telestrator / Drawing SVG Layer */}

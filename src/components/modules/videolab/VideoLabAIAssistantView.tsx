@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Camera,
@@ -46,6 +46,7 @@ interface VideoLabAIAssistantViewProps {
   onClearTrackingForVideo: (videoId: string) => void;
   onJumpToClip: (clip: VideoLabEventClip) => void;
   onSaveDraftReport: (title: string, markdown: string, clipIds: string[]) => void;
+  onProposeFrame: (timeSec: number, observation: string, evidenceSource: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -63,6 +64,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
   onClearTrackingForVideo,
   onJumpToClip,
   onSaveDraftReport,
+  onProposeFrame,
   onNotify,
 }) => {
   const [prompt, setPrompt] = useState('');
@@ -70,10 +72,19 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<VideoLabAIResult | null>(null);
   const [includeCurrentFrame, setIncludeCurrentFrame] = useState(true);
+  const [frameEvidence, setFrameEvidence] = useState<number | null>(null);
+  const [externalAvailable, setExternalAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/videolab/ai/status', { signal: controller.signal }).then(r => r.json())
+      .then((s: { available?: boolean }) => setExternalAvailable(s.available === true)).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   // Honest Client-Side Frame Luminance Motion Sampler (real pixel diffs, no fake object boxes)
   const [motionSeries, setMotionSeries] = useState<Array<{ timeLabel: string; motionPct: number }>>([]);
   const [samplingMotion, setSamplingMotion] = useState(false);
+  useEffect(() => { setAiResult(null); setFrameEvidence(null); setMotionSeries([]); setErrorMsg(null); }, [activeVideo.id]);
 
   // Assisted Pitch Calibration Tracking Recorder
   const [trackingAthleteId, setTrackingAthleteId] = useState<string>(athletes[0]?.id || '');
@@ -82,6 +93,19 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
   const videoClips = clips.filter((c) => c.videoId === activeVideo.id);
   const videoTracking = trackingSamples.filter((s) => s.videoId === activeVideo.id);
 
+  const summarizeLocally = () => {
+    const counts = new Map<string, number>();
+    videoClips.forEach(c => counts.set(c.tag, (counts.get(c.tag) || 0) + 1));
+    const lines = Array.from(counts, ([tag, count]) => `${tag}: ${count}`);
+    const summary = videoClips.length ? `${videoClips.length} eventos registrados en el video. ${lines.join(' · ')}.` : 'Todavía no hay eventos registrados para resumir.';
+    setFrameEvidence(null);
+    setAiResult({ model: 'Resumen local de registros', summary,
+      verifiedObservations: videoClips.slice(0, 12).map(c => ({ timestamp: formatTimecode(c.timestampSec, true), observation: `${c.title || c.tag}${c.description ? `: ${c.description}` : ''}`, evidenceSource: `Evento ${c.id}` })),
+      tacticalInsights: [], suggestedClipIds: videoClips.map(c => c.id),
+      dataGaps: ['Los registros reflejan las acciones etiquetadas; no permiten inferir acciones no registradas.'],
+      reportDraftMarkdown: `${summary}\n\n${videoClips.map(c => `${formatTimecode(c.timestampSec)} · ${c.title || c.tag}${c.comment ? ` — ${c.comment}` : ''}`).join('\n')}` });
+  };
+
   const runGeminiTask = async (
     taskType: 'qa' | 'tactical_report' | 'player_report' | 'rival_report' | 'suggest_clips' | 'analyze_frame',
     customPrompt: string
@@ -89,12 +113,15 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
     setLoading(true);
     setErrorMsg(null);
     try {
-      const frame = includeCurrentFrame || taskType === 'analyze_frame' ? getCaptureFrameBase64() : null;
+      const { videoEl } = getVideoOrCanvasEl();
+      const frameTime = videoEl && videoEl.readyState >= 2 ? videoEl.currentTime : null;
+      const frame = frameTime !== null && (includeCurrentFrame || taskType === 'analyze_frame') ? getCaptureFrameBase64() : null;
+      if (taskType === 'analyze_frame' && !frame) throw new Error('Abrí un video reproducible y esperá a que cargue el fotograma.');
       const result = await callVideoLabAIAnalyze({
         taskType,
         prompt: customPrompt,
         frameBase64Jpeg: frame || undefined,
-        videoTimestampLabel: formatTimecode(currentTimeSec, true),
+        videoTimestampLabel: formatTimecode(frameTime ?? currentTimeSec, true),
         context: {
           video: {
             id: activeVideo.id,
@@ -124,6 +151,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
         },
       });
       setAiResult(result);
+      setFrameEvidence(taskType === 'analyze_frame' && frame ? frameTime : null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Error consultando al asistente IA.');
     } finally {
@@ -132,7 +160,12 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
   };
 
   const sampleRealPixelMotion = async () => {
-    const { videoEl, simCanvasEl } = getVideoOrCanvasEl();
+    const { videoEl } = getVideoOrCanvasEl();
+    if (!videoEl?.currentSrc || videoEl.readyState < 2) { onNotify('Abrí un video para medir diferencias entre fotogramas.'); return; }
+    const sampler = document.createElement('video');
+    sampler.crossOrigin = 'anonymous';
+    sampler.muted = true;
+    sampler.preload = 'auto';
     const offscreen = document.createElement('canvas');
     offscreen.width = 160;
     offscreen.height = 90;
@@ -144,30 +177,39 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
       const points: Array<{ timeLabel: string; motionPct: number }> = [];
       let prevPixels: Uint8ClampedArray | null = null;
       const totalSamples = 12;
-      const baseTime = currentTimeSec;
+      const baseTime = videoEl.currentTime;
+      const waitFor = (event: string) => new Promise<void>((resolve, reject) => {
+        const cleanup = () => { window.clearTimeout(timer); sampler.removeEventListener(event, ready); sampler.removeEventListener('error', failed); };
+        const ready = () => { cleanup(); resolve(); };
+        const failed = () => { cleanup(); reject(new Error('No se pudo leer el video.')); };
+        const timer = window.setTimeout(failed, 8000);
+        sampler.addEventListener(event, ready, { once: true });
+        sampler.addEventListener('error', failed, { once: true });
+      });
+      const loaded = waitFor('loadeddata');
+      sampler.src = videoEl.currentSrc;
+      await loaded;
 
       for (let i = 0; i < totalSamples; i += 1) {
-        if (videoEl && videoEl.readyState >= 2) {
-          videoEl.currentTime = Math.min(activeVideo.durationSec, baseTime + i * 2);
-          await new Promise((r) => setTimeout(r, 140));
-          octx.drawImage(videoEl, 0, 0, 160, 90);
-        } else if (simCanvasEl) {
-          octx.drawImage(simCanvasEl, 0, 0, 160, 90);
-          await new Promise((r) => setTimeout(r, 80));
-        } else {
-          break;
+        const target = Math.min(Math.max(0, sampler.duration - 0.05), baseTime + i * 2);
+        if (i > 0 && target <= baseTime + (i - 1) * 2) break;
+        if (Math.abs(sampler.currentTime - target) > 0.001) {
+          const sought = waitFor('seeked');
+          sampler.currentTime = target;
+          await sought;
         }
+        octx.drawImage(sampler, 0, 0, 160, 90);
 
         const img = octx.getImageData(0, 0, 160, 90).data;
         if (prevPixels) {
           let diffSum = 0;
           for (let p = 0; p < img.length; p += 4) {
-            diffSum += Math.abs(img[p] - prevPixels[p]) + Math.abs(img[p + 1] - prevPixels[p + 1]);
+            diffSum += Math.abs(img[p] - prevPixels[p]) + Math.abs(img[p + 1] - prevPixels[p + 1]) + Math.abs(img[p + 2] - prevPixels[p + 2]);
           }
-          const avgDiff = diffSum / (160 * 90 * 2 * 255);
+          const avgDiff = diffSum / (160 * 90 * 3 * 255);
           points.push({
             timeLabel: formatTimecode(baseTime + i * 2),
-            motionPct: Math.min(100, Math.round(avgDiff * 400)),
+            motionPct: Math.round(avgDiff * 1000) / 10,
           });
         }
         prevPixels = new Uint8ClampedArray(img);
@@ -180,6 +222,8 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
     } catch {
       onNotify('La fuente de video actual bloquea lectura de píxeles CORS para análisis de movimiento.');
     } finally {
+      sampler.removeAttribute('src');
+      sampler.load();
       setSamplingMotion(false);
     }
   };
@@ -198,6 +242,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
               <p className="text-xs text-slate-400">
                 Analiza únicamente los eventos reales etiquetados, fichas tácticas y fotogramas capturados del video activo.
               </p>
+              <p className="mt-1 text-[11px] text-amber-300">{externalAvailable ? 'Las consultas externas envían el contexto al proveedor configurado.' : 'IA externa desactivada. El resumen local funciona sin servicios pagos.'}</p>
             </div>
             <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
               <input
@@ -212,9 +257,10 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
 
           {/* Quick Actions */}
           <div className="flex flex-wrap gap-1.5 text-xs">
+            <button type="button" onClick={summarizeLocally} className="px-3 py-1.5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 text-emerald-300">Resumen local</button>
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || !externalAvailable}
               onClick={() =>
                 runGeminiTask(
                   'analyze_frame',
@@ -228,7 +274,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             </button>
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || !externalAvailable}
               onClick={() =>
                 runGeminiTask(
                   'suggest_clips',
@@ -242,7 +288,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             </button>
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || !externalAvailable}
               onClick={() =>
                 runGeminiTask(
                   'tactical_report',
@@ -263,7 +309,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && prompt.trim() && !loading) {
+                if (e.key === 'Enter' && prompt.trim() && !loading && externalAvailable) {
                   void runGeminiTask('qa', prompt.trim());
                 }
               }}
@@ -272,7 +318,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             />
             <button
               type="button"
-              disabled={loading || !prompt.trim()}
+              disabled={loading || !prompt.trim() || !externalAvailable}
               onClick={() => runGeminiTask('qa', prompt.trim())}
               className="px-4 py-2 rounded-xl bg-[#3B7DDD] hover:bg-[#316BC2] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -292,7 +338,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             <div className="rounded-xl border border-white/[0.1] bg-[#0B0F17] p-4 space-y-3 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase text-[#3B7DDD]">
-                  Respuesta Verificada · {aiResult.model || 'Gemini'}
+                  Respuesta para revisión · {aiResult.model || 'Gemini'}
                 </span>
                 <button
                   type="button"
@@ -314,12 +360,13 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
 
               {aiResult.verifiedObservations.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="font-bold text-slate-300">Observaciones Citadas:</p>
+                  <p className="font-bold text-slate-300">Observaciones propuestas por IA:</p>
                   {aiResult.verifiedObservations.map((obs, idx) => (
                     <div key={idx} className="p-2 rounded-lg bg-[#111722] border border-white/[0.06]">
                       <span className="font-mono text-[#3B7DDD] mr-2">{obs.timestamp}</span>
                       <span className="text-slate-200">{obs.observation}</span>
                       <span className="block text-[10px] text-slate-400 mt-0.5">Fuente: {obs.evidenceSource}</span>
+                      {frameEvidence !== null && <button type="button" className="mt-2 rounded-lg bg-amber-500/15 px-2 py-1 text-amber-300" onClick={() => onProposeFrame(frameEvidence, obs.observation, `Fotograma ${formatTimecode(frameEvidence, true)} · ${obs.evidenceSource}`)}>Enviar a revisión</button>}
                     </div>
                   ))}
                 </div>
@@ -374,7 +421,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             </button>
           </div>
           <p className="text-[11px] text-slate-400">
-            Calcula variación real de luminancia entre fotogramas consecutivos del reproductor para detectar picos de ritmo de jugada.
+            Mide diferencias de color entre muestras del video cada 2 segundos. Los movimientos de cámara y los cortes también afectan la curva.
           </p>
 
           {motionSeries.length > 0 && (

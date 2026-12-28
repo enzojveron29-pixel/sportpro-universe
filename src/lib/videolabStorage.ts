@@ -1,5 +1,5 @@
 import { setCloudLocalItem } from './cloudLocalWrite';
-import { hasSupabaseFiles, uploadCloudFile } from './cloudFiles';
+import { cloudFileObjectUrl, hasSupabaseFiles, uploadCloudFile } from './cloudFiles';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -452,11 +452,20 @@ export async function exportClipsWebMReel(params: {
   title: string;
   video: VideoLabVideoAsset;
   videoUrl: string | null;
+  videos?: VideoLabVideoAsset[];
   clips: VideoLabEventClip[];
   onProgress?: (label: string, pct: number) => void;
 }): Promise<void> {
   const { title, video, videoUrl, clips, onProgress } = params;
   if (clips.length === 0) throw new Error('Selecciona al menos un clip para exportar.');
+  if (clips.some(c => c.endSec <= c.startSec)) throw new Error('Los clips deben tener un intervalo válido.');
+  const assets = new Map((params.videos || [video]).map(v => [v.id, v]));
+  assets.set(video.id, video);
+  for (const clip of clips) {
+    const asset = assets.get(clip.videoId);
+    if (!asset || asset.youtubeId || (asset.storageMode !== 'tactical_sim' && !asset.streamUrl && !asset.storagePath && !asset.localMediaKey && !(asset.id === video.id && videoUrl)))
+      throw new Error('Cada clip necesita un archivo de video disponible para exportar. Los videos de YouTube se reproducen desde su plataforma.');
+  }
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Tu navegador no soporta MediaRecorder para exportar WebM.');
   }
@@ -478,25 +487,38 @@ export async function exportClipsWebMReel(params: {
   };
 
   let hiddenVideo: HTMLVideoElement | null = null;
-  if (videoUrl) {
-    hiddenVideo = document.createElement('video');
-    hiddenVideo.src = videoUrl;
-    hiddenVideo.muted = true;
-    hiddenVideo.crossOrigin = 'anonymous';
-    hiddenVideo.playsInline = true;
+  let loadedId = '';
+  const ownedUrls: string[] = [];
+  const loadSource = async (asset: VideoLabVideoAsset): Promise<HTMLVideoElement | null> => {
+    if (loadedId === asset.id) return hiddenVideo;
+    hiddenVideo?.pause();
+    if (asset.storageMode === 'tactical_sim') { hiddenVideo = null; loadedId = asset.id; return null; }
+    let url = asset.id === video.id ? videoUrl : asset.streamUrl || null;
+    if (!url && (asset.storagePath || asset.localMediaKey)) {
+      url = asset.storagePath ? await cloudFileObjectUrl(asset.storagePath) : await getVideoBlobUrlLocal(asset.localMediaKey!);
+      if (url) ownedUrls.push(url);
+    }
+    if (!url) throw new Error('No se pudo abrir uno de los videos de la compilación.');
+    const el = hiddenVideo || document.createElement('video');
+    hiddenVideo = el;
+    el.muted = true; el.crossOrigin = 'anonymous'; el.playsInline = true;
     await new Promise<void>((resolve, reject) => {
-      if (!hiddenVideo) return reject();
-      hiddenVideo.onloadedmetadata = () => resolve();
-      hiddenVideo.onerror = () => reject(new Error('No se pudo cargar la fuente de video para renderizado WebM.'));
+      el.onloadeddata = () => resolve();
+      el.onerror = () => reject(new Error('No se pudo cargar la fuente de video para renderizado WebM.'));
+      el.src = url;
     });
-  }
+    loadedId = asset.id;
+    return el;
+  };
 
   recorder.start(250);
 
   try {
     for (let i = 0; i < clips.length; i += 1) {
       const clip = clips[i];
-      const clipDur = Math.max(1.5, Math.min(20, clip.endSec - clip.startSec));
+      const asset = assets.get(clip.videoId)!;
+      hiddenVideo = await loadSource(asset);
+      const clipDur = clip.endSec - clip.startSec;
       onProgress?.(`Renderizando clip ${i + 1}/${clips.length}: ${clip.tag}`, Math.round((i / clips.length) * 100));
 
       // 1.2s clean slate card
@@ -523,10 +545,19 @@ export async function exportClipsWebMReel(params: {
       await new Promise((r) => setTimeout(r, 900));
 
       if (hiddenVideo) {
-        hiddenVideo.currentTime = clip.startSec;
-        await hiddenVideo.play().catch(() => undefined);
-        const startPerf = performance.now();
-        while (performance.now() - startPerf < clipDur * 1000) {
+        if (Math.abs(hiddenVideo.currentTime - clip.startSec) > 0.001) {
+          await new Promise<void>((resolve, reject) => {
+            if (!hiddenVideo) return reject(new Error('Video no disponible.'));
+            hiddenVideo.onseeked = () => resolve();
+            hiddenVideo.onerror = () => reject(new Error('No se pudo posicionar el video.'));
+            hiddenVideo.currentTime = clip.startSec;
+          });
+        }
+        await hiddenVideo.play();
+        let lastTime = hiddenVideo.currentTime, lastProgress = performance.now();
+        while (hiddenVideo.currentTime < clip.endSec && !hiddenVideo.ended) {
+          if (hiddenVideo.currentTime !== lastTime) { lastTime = hiddenVideo.currentTime; lastProgress = performance.now(); }
+          if (performance.now() - lastProgress > 10000) throw new Error('La reproducción se detuvo durante la exportación.');
           ctx.drawImage(hiddenVideo, 0, 0, 1280, 720);
           ctx.fillStyle = 'rgba(9,13,20,0.72)';
           ctx.fillRect(20, 666, 520, 34);
@@ -540,13 +571,17 @@ export async function exportClipsWebMReel(params: {
         const steps = Math.ceil(clipDur * 15);
         for (let s = 0; s < steps; s += 1) {
           const simTime = clip.startSec + (s / 15);
-          drawTacticalBroadcastSimFrame(ctx, 1280, 720, simTime, video.title, video.sportKind, false);
+          drawTacticalBroadcastSimFrame(ctx, 1280, 720, simTime, asset.title, asset.sportKind, false);
           await new Promise((r) => setTimeout(r, 66));
         }
       }
     }
   } finally {
+    hiddenVideo?.pause();
     recorder.stop();
+    stream.getTracks().forEach(track => track.stop());
+    if (hiddenVideo) { hiddenVideo.removeAttribute('src'); hiddenVideo.load(); }
+    ownedUrls.forEach(url => URL.revokeObjectURL(url));
   }
 
   await new Promise<void>((resolve) => {
@@ -706,12 +741,26 @@ export function exportVideoLabReportPDF(
     doc.text(report.subtitle, textStartX, 28);
   }
 
-  doc.setTextColor(20, 30, 45);
-  doc.setFontSize(10);
-  doc.text(`Resumen Ejecutivo: ${report.summary || 'Sin resumen.'}`, 14, 41, { maxWidth: 268 });
-  doc.text(`Observaciones & Conclusiones del Entrenador: ${report.conclusions || '—'}`, 14, 55, { maxWidth: 268 });
-
-  let nextY = 67;
+  let nextY = 41;
+  const writeSection = (heading: string, content: string) => {
+    if (!content.trim()) return;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    const lines = doc.splitTextToSize(content, 268) as string[];
+    const ensureSpace = () => { if (nextY > 192) { doc.addPage(); nextY = 16; } };
+    ensureSpace();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20, 30, 45);
+    doc.text(heading, 14, nextY); nextY += 6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    for (const line of lines) { ensureSpace(); doc.text(line, 14, nextY); nextY += 5; }
+    nextY += 4;
+  };
+  writeSection('Resumen del partido', report.summary || '');
+  writeSection('Conclusiones y recomendaciones', report.conclusions || '');
+  for (const [heading, content] of Object.entries(report.sections || {})) {
+    const labels: Record<string, string> = { strengths: 'Fortalezas', weaknesses: 'Debilidades', attack: 'Comportamiento ofensivo', defense: 'Comportamiento defensivo', transitions: 'Transiciones', individual: 'Análisis individual', training: 'Trabajo de entrenamiento' };
+    if (content) writeSection(labels[heading] || heading, content);
+  }
+  if (nextY > 175) { doc.addPage(); nextY = 16; }
   if (meta?.trackingSummaryRows && meta.trackingSummaryRows.length > 0) {
     autoTable(doc, {
       startY: nextY,
@@ -849,20 +898,41 @@ export function loadVideoLabWorkspace(
   return empty;
 }
 
-export function saveVideoLabWorkspace(ws: VideoLabWorkspaceState): void {
+export async function loadVideoLabWorkspaceBackup(institutionId: string): Promise<VideoLabWorkspaceState | null> {
+  if (typeof indexedDB === 'undefined') return null;
   try {
-    const key = getWorkspaceStorageKey(ws.institutionId);
-    const updated: VideoLabWorkspaceState = {
-      ...ws,
-      updatedAtISO: new Date().toISOString(),
-    };
+    const db = await openVideoBlobDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(`workspace:${institutionId}`);
+      req.onsuccess = () => resolve((req.result as VideoLabWorkspaceState | undefined) || null);
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+  } catch { return null; }
+}
+
+export async function saveVideoLabWorkspace(ws: VideoLabWorkspaceState): Promise<boolean> {
+  const key = getWorkspaceStorageKey(ws.institutionId);
+  const updated = { ...ws };
+  try {
     setCloudLocalItem(key, JSON.stringify(updated));
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('sportpro-videolab-updated', { detail: { institutionId: ws.institutionId } }));
-    }
   } catch {
-    // Handle storage quota overflow gracefully (metadata stays in React state & Firestore if signed in)
+    // Keep full reports and images in IndexedDB when localStorage is full.
+    try {
+      const db = await openVideoBlobDB();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(updated, `workspace:${ws.institutionId}`);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      });
+      setCloudLocalItem(key, JSON.stringify({ ...updated, reports: updated.reports.map(r => ({ ...r,
+        capturedFrames: r.capturedFrames.map(f => ({ ...f, dataUrl: '' })) })) }));
+    } catch { return false; }
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sportpro-videolab-updated', { detail: { institutionId: ws.institutionId } }));
+  return true;
 }
 
 export function formatBytesCompact(bytes: number): string {

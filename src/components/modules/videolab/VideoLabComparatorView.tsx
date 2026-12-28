@@ -19,6 +19,7 @@ import {
 } from '../../../types/videolab';
 import { drawTacticalBroadcastSimFrame, getVideoBlobUrlLocal } from '../../../lib/videolabStorage';
 import { formatTimecode } from '../../../lib/videoLabUtils';
+import { VideoLabYouTubePlayer } from './VideoLabYouTubePlayer';
 
 interface ComparatorSlotState {
   videoId: string;
@@ -367,12 +368,7 @@ export const VideoLabComparatorView: React.FC<VideoLabComparatorViewProps> = ({
               {/* Viewport Media + Independent Drawing Layer */}
               <div className="relative aspect-video rounded-xl overflow-hidden bg-black border border-white/[0.08]">
                 {vid?.youtubeId ? (
-                  <iframe
-                    title={`cmp_${idx}`}
-                    src={`https://www.youtube.com/embed/${vid.youtubeId}?start=${Math.floor(slotTime)}&rel=0`}
-                    allowFullScreen
-                    className="w-full h-full border-0"
-                  />
+                  <VideoLabYouTubePlayer videoId={vid.youtubeId} time={slotTime} playing={masterPlaying} rate={playbackRate} muted/>
                 ) : url ? (
                   <video
                     ref={(el) => {
@@ -384,7 +380,7 @@ export const VideoLabComparatorView: React.FC<VideoLabComparatorViewProps> = ({
                     crossOrigin="anonymous"
                     className="w-full h-full object-contain"
                   />
-                ) : (
+                ) : vid?.storageMode === 'tactical_sim' ? (
                   <canvas
                     ref={(el) => {
                       simElsRef.current[idx] = el;
@@ -393,6 +389,8 @@ export const VideoLabComparatorView: React.FC<VideoLabComparatorViewProps> = ({
                     height={540}
                     className="w-full h-full object-contain"
                   />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-slate-400">Video no disponible</div>
                 )}
 
                 <svg

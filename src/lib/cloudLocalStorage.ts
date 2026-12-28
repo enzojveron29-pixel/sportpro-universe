@@ -2,7 +2,7 @@ import {
   collection, doc, getDocFromServer, getDocsFromServer, runTransaction,
   serverTimestamp, writeBatch,
 } from 'firebase/firestore';
-import { db, getAuthBearerToken } from './firebase';
+import { auth, db, getAuthBearerToken } from './firebase';
 import { registerCloudWrites } from './cloudLocalWrite';
 import { isCloudDataKey } from './cloudDataKeys';
 

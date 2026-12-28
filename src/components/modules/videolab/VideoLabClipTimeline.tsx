@@ -30,6 +30,7 @@ import { formatTimecode } from '../../../lib/videoLabUtils';
 
 interface VideoLabClipTimelineProps {
   video: VideoLabVideoAsset;
+  videos: VideoLabVideoAsset[];
   resolvedVideoUrl: string | null;
   currentTimeSec: number;
   clips: VideoLabEventClip[];
@@ -52,6 +53,7 @@ interface VideoLabClipTimelineProps {
 
 export const VideoLabClipTimeline: React.FC<VideoLabClipTimelineProps> = ({
   video,
+  videos,
   resolvedVideoUrl,
   currentTimeSec,
   clips,
@@ -102,6 +104,7 @@ export const VideoLabClipTimeline: React.FC<VideoLabClipTimelineProps> = ({
       await exportClipsWebMReel({
         title: label,
         video,
+        videos,
         videoUrl: resolvedVideoUrl,
         clips: targetClips,
         onProgress: (msg, pct) => setExportingWebM(`${msg} (${pct}%)`),
