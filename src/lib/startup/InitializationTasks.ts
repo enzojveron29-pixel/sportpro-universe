@@ -31,7 +31,7 @@ export function createInitialTasks(): InitTaskRecord[] {
     },
     {
       id: 'database',
-      label: 'Base de datos en tiempo real',
+      label: 'Base de datos',
       statusMessage: 'Sincronizando información...',
       tier: 'critical',
       weight: 14,

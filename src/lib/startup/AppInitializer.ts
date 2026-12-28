@@ -7,7 +7,7 @@ import {
 } from '../../types/startup';
 import {
   checkBackendHealth,
-  checkFirestoreConnectivity,
+  checkDatabaseConnectivity,
   checkInternetConnectivity,
 } from './ConnectionChecker';
 import { classifyStartupError } from './ErrorRecovery';
@@ -68,8 +68,8 @@ class AppInitializerEngine {
         online: checkInternetConnectivity(),
         serverOk: false,
         serverLatencyMs: null,
-        firestoreOk: false,
-        firestoreLatencyMs: null,
+        databaseOk: false,
+        databaseLatencyMs: null,
         authResolved: false,
         authenticated: false,
         activeRole: null,
@@ -295,10 +295,10 @@ class AppInitializerEngine {
         return res;
       })(),
       (async () => {
-        let res = await checkFirestoreConnectivity(4500);
+        let res = await checkDatabaseConnectivity(4500);
         if (!res.ok) {
           await new Promise((r) => window.setTimeout(r, 350));
-          res = await checkFirestoreConnectivity(4500);
+          res = await checkDatabaseConnectivity(4500);
         }
         if (res.ok) {
           this.setTaskState('database', 'completed', {
@@ -348,7 +348,7 @@ class AppInitializerEngine {
       return this.snapshot;
     }
 
-    // Evaluate Firestore Database
+    // Evaluate the configured database
     if (!dbRes.ok) {
       const desc = classifyStartupError('database', dbRes.error);
       this.setTaskState('database', 'failed', {
@@ -366,8 +366,8 @@ class AppInitializerEngine {
           online: true,
           serverOk: true,
           serverLatencyMs: backendRes.latencyMs,
-          firestoreOk: false,
-          firestoreLatencyMs: dbRes.latencyMs,
+          databaseOk: false,
+          databaseLatencyMs: dbRes.latencyMs,
         },
       });
       return this.snapshot;
@@ -455,8 +455,8 @@ class AppInitializerEngine {
         online: true,
         serverOk: true,
         serverLatencyMs: backendRes.latencyMs,
-        firestoreOk: true,
-        firestoreLatencyMs: dbRes.latencyMs,
+        databaseOk: true,
+        databaseLatencyMs: dbRes.latencyMs,
         authResolved: true,
         authenticated: isAuthed,
         activeRole,

@@ -536,7 +536,8 @@ export async function createServer() {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok', service: 'sportpro-universe', timestamp: new Date().toISOString() });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: 'ok', service: 'sportpro-universe', database: supabaseStoreEnabled ? 'supabase' : 'firebase', timestamp: new Date().toISOString() });
   });
 
   // Unlimited YouTube search proxy (parses ytInitialData + continuation batches without quota limits)

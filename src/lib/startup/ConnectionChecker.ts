@@ -13,6 +13,26 @@ export interface DatabaseCheckResult {
   error?: string;
 }
 
+// The hosted server checks its PostgreSQL connection before answering health.
+// Local installations without Supabase continue to check Firestore.
+export async function checkDatabaseConnectivity(timeoutMs = 4500): Promise<DatabaseCheckResult> {
+  if (typeof window === 'undefined') return { ok: true, latencyMs: 0 };
+  const started = performance.now();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch('/api/health', { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) return { ok: false, latencyMs: Math.round(performance.now() - started), error: 'La base de datos del servidor no respondió.' };
+    const data = await response.json() as { database?: string };
+    if (data.database === 'supabase') return { ok: true, latencyMs: Math.round(performance.now() - started) };
+    return await checkFirestoreConnectivity(timeoutMs);
+  } catch {
+    return { ok: false, latencyMs: Math.round(performance.now() - started), error: 'No se pudo consultar la base de datos del servidor.' };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function checkInternetConnectivity(): boolean {
   if (typeof navigator === 'undefined') return true;
   return navigator.onLine !== false;

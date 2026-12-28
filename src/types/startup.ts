@@ -41,8 +41,8 @@ export interface ServiceHealthSnapshot {
   online: boolean;
   serverOk: boolean;
   serverLatencyMs: number | null;
-  firestoreOk: boolean;
-  firestoreLatencyMs: number | null;
+  databaseOk: boolean;
+  databaseLatencyMs: number | null;
   authResolved: boolean;
   authenticated: boolean;
   activeRole: string | null;
