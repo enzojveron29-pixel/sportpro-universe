@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   ExerciseBlockType,
   PlannedSession,
@@ -53,7 +54,7 @@ export function savePlanningSnapshot(
 ): void {
   const key = `sportpro_planning_v2_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    setCloudLocalItem(key, JSON.stringify(state));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sportpro-planning-updated'));
     }

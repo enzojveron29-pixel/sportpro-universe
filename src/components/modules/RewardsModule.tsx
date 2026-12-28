@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
@@ -447,7 +448,7 @@ export const RewardsModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(state));
+      setCloudLocalItem(storageKey, JSON.stringify(state));
     } catch {
       // Ignore storage quota errors
     }

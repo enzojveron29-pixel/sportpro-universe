@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
@@ -287,7 +288,7 @@ export const MusicAndTVModule: React.FC = () => {
   // Persist presets & TV config
   useEffect(() => {
     try {
-      localStorage.setItem('sportpro_music_presets', JSON.stringify(savedPresets));
+      setCloudLocalItem('sportpro_music_presets', JSON.stringify(savedPresets));
     } catch {
       // Ignore storage error
     }
@@ -295,7 +296,7 @@ export const MusicAndTVModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(tvConfigKey, JSON.stringify(tvConfig));
+      setCloudLocalItem(tvConfigKey, JSON.stringify(tvConfig));
     } catch {
       // Ignore storage error
     }
@@ -374,7 +375,7 @@ export const MusicAndTVModule: React.FC = () => {
         setRecentQueries((prev) => {
           const next = [cleanQ, ...prev.filter((q) => q.toLowerCase() !== cleanQ.toLowerCase())].slice(0, 8);
           try {
-            localStorage.setItem('sportpro_yt_recent_queries', JSON.stringify(next));
+            setCloudLocalItem('sportpro_yt_recent_queries', JSON.stringify(next));
           } catch {
             // Ignore
           }

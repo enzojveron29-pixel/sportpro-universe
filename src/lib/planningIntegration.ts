@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { ModuleItem } from '../types/sportpro';
 import { CategoryDivisionRecord } from './categoriesUtils';
 import { loadOrInitAttendanceSystem } from './attendanceQuickSync';
@@ -387,7 +388,7 @@ export function reserveBookingSlotForPlannedSession(params: {
   ];
 
   try {
-    localStorage.setItem(
+    setCloudLocalItem(
       key,
       JSON.stringify({
         ...existing,

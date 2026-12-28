@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -957,7 +958,7 @@ export function saveVideoLabWorkspace(ws: VideoLabWorkspaceState): void {
       ...ws,
       updatedAtISO: new Date().toISOString(),
     };
-    localStorage.setItem(key, JSON.stringify(updated));
+    setCloudLocalItem(key, JSON.stringify(updated));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sportpro-videolab-updated', { detail: { institutionId: ws.institutionId } }));
     }

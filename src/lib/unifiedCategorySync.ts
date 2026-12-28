@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   collection,
@@ -136,7 +137,7 @@ export function writeUnifiedCategoriesStore(
   categoriesStoreCache.set(institutionId, state);
   const key = getCategoriesStorageKey(institutionId);
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    setCloudLocalItem(key, JSON.stringify(state));
     dispatchCategoriesEvent(institutionId, state);
   } catch {
     // Ignore storage quota error
@@ -395,7 +396,7 @@ function reassignReferencesAcrossStores(params: {
           }
           return ex;
         });
-        localStorage.setItem(exKey, JSON.stringify(updated));
+        setCloudLocalItem(exKey, JSON.stringify(updated));
         window.dispatchEvent(new CustomEvent('sportpro-exercises-updated'));
       }
     }
@@ -456,7 +457,7 @@ function reassignReferencesAcrossStores(params: {
           }
           return w;
         });
-        localStorage.setItem(
+        setCloudLocalItem(
           labKey,
           JSON.stringify({ ...parsed, workouts: nextWorkouts })
         );
@@ -499,7 +500,7 @@ function reassignReferencesAcrossStores(params: {
           updatedAtISO: nowISO,
         };
       });
-      localStorage.setItem(
+      setCloudLocalItem(
         planKey,
         JSON.stringify({ ...parsed, macrocycles: nextMacros, sessions: nextSessions })
       );
@@ -532,7 +533,7 @@ function reassignReferencesAcrossStores(params: {
           updatedAtISO: nowISO,
         };
       });
-      localStorage.setItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
+      setCloudLocalItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
     }
     window.dispatchEvent(new CustomEvent('sportpro-planning-updated'));
     window.dispatchEvent(new CustomEvent('sportpro-planning-external-updated'));
@@ -559,7 +560,7 @@ function cascadeDisciplineMetadataAcrossStores(
             ? { ...ex, discipline: discipline.name, updatedAtISO: nowISO }
             : ex
         );
-        localStorage.setItem(exKey, JSON.stringify(next));
+        setCloudLocalItem(exKey, JSON.stringify(next));
         window.dispatchEvent(new CustomEvent('sportpro-exercises-updated'));
       }
     }
@@ -578,7 +579,7 @@ function cascadeDisciplineMetadataAcrossStores(
             ? { ...w, sport: discipline.name, updatedAtISO: nowISO }
             : w
         );
-        localStorage.setItem(labKey, JSON.stringify({ ...parsed, workouts: nextWorkouts }));
+        setCloudLocalItem(labKey, JSON.stringify({ ...parsed, workouts: nextWorkouts }));
         window.dispatchEvent(new CustomEvent('sportpro-training-lab-updated'));
       }
     }
@@ -594,7 +595,7 @@ function cascadeDisciplineMetadataAcrossStores(
       const nextMacros = (parsed.macrocycles || []).map((m) =>
         m.sportId === discipline.id ? { ...m, disciplineName: discipline.name } : m
       );
-      localStorage.setItem(planKey, JSON.stringify({ ...parsed, macrocycles: nextMacros }));
+      setCloudLocalItem(planKey, JSON.stringify({ ...parsed, macrocycles: nextMacros }));
     }
     const proKey = `sportpro_planning_pro_v1_${institutionId}`;
     const rawPro = localStorage.getItem(proKey);
@@ -605,7 +606,7 @@ function cascadeDisciplineMetadataAcrossStores(
           ? { ...p, sport: discipline.name, updatedAtISO: nowISO }
           : p
       );
-      localStorage.setItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
+      setCloudLocalItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
     }
     window.dispatchEvent(new CustomEvent('sportpro-planning-updated'));
     window.dispatchEvent(new CustomEvent('sportpro-planning-external-updated'));
@@ -1249,7 +1250,7 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
               updatedAtISO: nowISO,
             };
           });
-          localStorage.setItem(exKey, JSON.stringify(next));
+          setCloudLocalItem(exKey, JSON.stringify(next));
           window.dispatchEvent(new CustomEvent('sportpro-exercises-updated'));
         }
       } catch {
@@ -1285,7 +1286,7 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
                 updatedAtISO: nowISO,
               };
             });
-            localStorage.setItem(labKey, JSON.stringify({ ...parsed, workouts: nextWorkouts }));
+            setCloudLocalItem(labKey, JSON.stringify({ ...parsed, workouts: nextWorkouts }));
             window.dispatchEvent(new CustomEvent('sportpro-training-lab-updated'));
           }
         }
@@ -1322,11 +1323,11 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
               updatedAtISO: nowISO,
             };
           });
-          localStorage.setItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
+          setCloudLocalItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
         }
         if (rawPlan) {
           const parsedPlan = JSON.parse(rawPlan) as Partial<PlanningStoreState>;
-          localStorage.setItem(planKey, JSON.stringify(parsedPlan));
+          setCloudLocalItem(planKey, JSON.stringify(parsedPlan));
         }
         if (items.some((i) => i.entityType === 'plan')) {
           window.dispatchEvent(new CustomEvent('sportpro-planning-updated'));
@@ -1466,7 +1467,7 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
               };
             });
             if (changed) {
-              localStorage.setItem(exKey, JSON.stringify(next));
+              setCloudLocalItem(exKey, JSON.stringify(next));
               window.dispatchEvent(new CustomEvent('sportpro-exercises-updated'));
             }
           }
@@ -1540,7 +1541,7 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
             };
           });
           if (labChanged) {
-            localStorage.setItem(labKey, JSON.stringify({ ...parsedLab, workouts: nextWorkouts }));
+            setCloudLocalItem(labKey, JSON.stringify({ ...parsedLab, workouts: nextWorkouts }));
             window.dispatchEvent(new CustomEvent('sportpro-training-lab-updated'));
           }
         }
@@ -1615,7 +1616,7 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
           });
 
           if (planningChanged) {
-            localStorage.setItem(
+            setCloudLocalItem(
               planKey,
               JSON.stringify({ ...parsedPlan, macrocycles: nextMacros, sessions: nextSessions })
             );
@@ -1672,7 +1673,7 @@ export function useUnifiedCategoryRegistry(institutionId: string) {
             };
           });
           if (proChanged) {
-            localStorage.setItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
+            setCloudLocalItem(proKey, JSON.stringify({ ...parsedPro, plans: nextPlans }));
           }
         }
 

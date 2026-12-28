@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx';
@@ -1751,7 +1752,7 @@ export function saveTacticalArenaProjects(
 ): void {
   const key = `sportpro_tactical_arena_v2_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(projects));
+    setCloudLocalItem(key, JSON.stringify(projects));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sportpro-tactical-arena-updated'));
     }
@@ -2166,7 +2167,7 @@ export function saveArenaProjectToSharedExercises(
   const next = idx >= 0 ? existing.map((e, i) => (i === idx ? item : e)) : [item, ...existing];
   saveSharedExercises(institutionId, next);
   try {
-    localStorage.setItem(
+    setCloudLocalItem(
       `sportpro_exercise_board_${item.id}`,
       JSON.stringify({ ...project, thumbnailDataUrl: effectiveThumb, linkedExerciseId: item.id })
     );

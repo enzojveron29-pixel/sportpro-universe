@@ -8,6 +8,7 @@ import { SYSTEM_MODULES } from './data/catalog';
 import { ALL_PLATFORM_FUNCTIONS } from './lib/platformCatalogExplorer';
 import { FocusedFunctionWorkbench } from './components/modules/shared/FocusedFunctionWorkbench';
 import { SportProProvider, useSportPro } from './context/SportProContext';
+import { CloudDataBoundary } from './components/CloudDataBoundary';
 import { UltraEditorProvider, useUltraEditor } from './context/UltraEditorContext';
 import { HelpCenterProvider } from './context/HelpCenterContext';
 import { ContextualHelpPopover } from './components/help/ContextualHelpPopover';
@@ -775,7 +776,7 @@ export default function App() {
       <SportProProvider>
         <UltraEditorProvider>
           <HelpCenterProvider>
-            <SportProShell />
+            <CloudDataBoundary><SportProShell /></CloudDataBoundary>
           </HelpCenterProvider>
         </UltraEditorProvider>
       </SportProProvider>

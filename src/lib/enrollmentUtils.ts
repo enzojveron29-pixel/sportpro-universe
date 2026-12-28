@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { MediaAttachment } from './mediaUtils';
 
 export type EnrollmentStatus =
@@ -436,7 +437,7 @@ export function loadEnrollmentStoreLocal(institutionId: string): EnrollmentStore
 
 export function saveEnrollmentStoreLocal(institutionId: string, state: EnrollmentStoreState): void {
   try {
-    localStorage.setItem(getEnrollmentStorageKey(institutionId), JSON.stringify(state));
+    setCloudLocalItem(getEnrollmentStorageKey(institutionId), JSON.stringify(state));
     window.dispatchEvent(
       new CustomEvent(ENROLLMENT_UPDATED_EVENT, {
         detail: { institutionId },

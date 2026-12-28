@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -122,7 +123,7 @@ export const GirasLogisticaModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(store));
+      setCloudLocalItem(storageKey, JSON.stringify(store));
     } catch {
       // ignore
     }

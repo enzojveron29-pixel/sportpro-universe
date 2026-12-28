@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   CategoriesStoreState,
   CategoryAreaBinding,
@@ -970,7 +971,7 @@ export function saveSharedExercises(
 ): void {
   const key = `sportpro_exercises_v2_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(exercises));
+    setCloudLocalItem(key, JSON.stringify(exercises));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sportpro-exercises-updated'));
     }
@@ -1238,7 +1239,7 @@ export function loadPlanningProStore(
 export function savePlanningProStore(institutionId: string, store: PlanningProStoreState): void {
   const key = `sportpro_planning_pro_v1_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(store));
+    setCloudLocalItem(key, JSON.stringify(store));
   } catch {
     // ignore
   }

@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MatchSheet } from './partidosUtils';
@@ -484,7 +485,7 @@ export function loadCompetenciasStore(
 
 export function saveCompetenciasStore(institutionId: string, store: CompetenciasStore): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(store));
+    setCloudLocalItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(store));
   } catch {
     // ignore storage quota failure
   }

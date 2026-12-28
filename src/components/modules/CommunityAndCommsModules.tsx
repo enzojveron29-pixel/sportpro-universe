@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Trash2, X } from 'lucide-react';
 import { SYSTEM_MODULES } from '../../data/catalog';
@@ -120,7 +121,7 @@ export const CommunityAndCommsModules: React.FC<{ moduleId: string }> = ({ modul
     setStore((prev) => {
       const next = updater(prev);
       try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
+        setCloudLocalItem(storageKey, JSON.stringify(next));
       } catch {
         // Ignore storage quota error
       }

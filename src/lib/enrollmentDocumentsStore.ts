@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   collection,
   doc,
@@ -381,7 +382,7 @@ export function saveTemplatesLocal(
   templates: EnrollmentDocumentTemplate[]
 ): void {
   try {
-    localStorage.setItem(getTemplatesStorageKey(institutionId), JSON.stringify(templates));
+    setCloudLocalItem(getTemplatesStorageKey(institutionId), JSON.stringify(templates));
   } catch {
     // ignore quota errors
   }
@@ -405,7 +406,7 @@ export function saveEmittedDocsLocal(
   docs: EnrollmentEmittedDocument[]
 ): void {
   try {
-    localStorage.setItem(getEmittedDocsStorageKey(institutionId), JSON.stringify(docs.slice(0, 400)));
+    setCloudLocalItem(getEmittedDocsStorageKey(institutionId), JSON.stringify(docs.slice(0, 400)));
   } catch {
     // ignore
   }

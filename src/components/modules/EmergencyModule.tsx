@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -135,7 +136,7 @@ export const EmergencyModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(store));
+      setCloudLocalItem(storageKey, JSON.stringify(store));
     } catch {
       // ignore
     }

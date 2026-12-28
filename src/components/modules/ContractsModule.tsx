@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BulkImportButton } from '../bulkImport/BulkImportButton';
 import {
@@ -153,7 +154,7 @@ export const ContractsModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(store));
+      setCloudLocalItem(storageKey, JSON.stringify(store));
     } catch {
       // ignore storage write failures
     }

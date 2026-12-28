@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   AttendanceCellRecord,
   AttendanceMark,
@@ -282,7 +283,7 @@ function syncBookingCheckInLocal(
     });
 
     if (changed) {
-      localStorage.setItem(key, JSON.stringify({ ...parsed, slots: nextSlots }));
+      setCloudLocalItem(key, JSON.stringify({ ...parsed, slots: nextSlots }));
     }
   } catch {
     // Non-blocking bookings sync
@@ -502,7 +503,7 @@ export function recordQuickAttendanceLocal(input: QuickAttendanceInput): QuickAt
   };
 
   try {
-    localStorage.setItem(getAttendanceStorageKey(input.institutionId), JSON.stringify(nextSystem));
+    setCloudLocalItem(getAttendanceStorageKey(input.institutionId), JSON.stringify(nextSystem));
     syncBookingCheckInLocal(
       input.institutionId,
       todayISO,
@@ -651,7 +652,7 @@ export function loadGymTvSchedule(institutionId: string): GymTvScheduleSlot[] {
 export function saveGymTvSchedule(institutionId: string, slots: GymTvScheduleSlot[]): void {
   if (!institutionId) return;
   try {
-    localStorage.setItem(getTvScheduleStorageKey(institutionId), JSON.stringify(slots));
+    setCloudLocalItem(getTvScheduleStorageKey(institutionId), JSON.stringify(slots));
     window.dispatchEvent(
       new CustomEvent(TV_SCHEDULE_UPDATED_EVENT, { detail: { institutionId } })
     );

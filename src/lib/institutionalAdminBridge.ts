@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   buildEmptyFinanzasStore,
   type FinanzasStoreState,
@@ -44,7 +45,7 @@ export function loadFinanzasStoreLocal(institutionId: string): FinanzasStoreStat
 export function saveFinanzasStoreLocal(institutionId: string, state: FinanzasStoreState): void {
   if (!institutionId || typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`sportpro_finanzas_v2_${institutionId}`, JSON.stringify(state));
+    setCloudLocalItem(`sportpro_finanzas_v2_${institutionId}`, JSON.stringify(state));
     window.dispatchEvent(new CustomEvent('sportpro-finanzas-updated', { detail: { institutionId } }));
   } catch {
     // ignore storage quota errors
@@ -72,7 +73,7 @@ export function loadHRStoreLocal(institutionId: string): HRStoreState {
 export function saveHRStoreLocal(institutionId: string, state: HRStoreState): void {
   if (!institutionId || typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`sportpro_hr_v2_${institutionId}`, JSON.stringify(state));
+    setCloudLocalItem(`sportpro_hr_v2_${institutionId}`, JSON.stringify(state));
     window.dispatchEvent(new CustomEvent('sportpro-hr-updated', { detail: { institutionId } }));
   } catch {
     // ignore storage quota errors
@@ -104,7 +105,7 @@ export function loadInstalacionesStoreLocal(institutionId: string): Instalacione
 export function saveInstalacionesStoreLocal(institutionId: string, state: InstalacionesStoreState): void {
   if (!institutionId || typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`sportpro_instalaciones_v2_${institutionId}`, JSON.stringify(state));
+    setCloudLocalItem(`sportpro_instalaciones_v2_${institutionId}`, JSON.stringify(state));
     window.dispatchEvent(new CustomEvent('sportpro-instalaciones-updated', { detail: { institutionId } }));
   } catch {
     // ignore storage quota errors

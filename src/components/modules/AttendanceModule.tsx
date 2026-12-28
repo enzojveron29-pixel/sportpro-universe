@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BulkImportButton } from '../bulkImport/BulkImportButton';
 import { createPortal, flushSync } from 'react-dom';
@@ -194,7 +195,7 @@ export const AttendanceModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(system));
+      setCloudLocalItem(storageKey, JSON.stringify(system));
     } catch {
       // Ignore quota
     }

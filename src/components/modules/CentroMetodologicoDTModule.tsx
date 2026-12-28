@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
@@ -153,9 +154,9 @@ export const CentroMetodologicoDTModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(store));
+      setCloudLocalItem(storageKey, JSON.stringify(store));
       // Keep legacy key in sync so cross-references never drift
-      localStorage.setItem(
+      setCloudLocalItem(
         `sp_gamemodel_${activeInstitution.id}`,
         JSON.stringify(
           store.phases.map((p) => ({

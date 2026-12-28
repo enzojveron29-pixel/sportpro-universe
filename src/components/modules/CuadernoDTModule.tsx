@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
@@ -341,7 +342,7 @@ export const CuadernoDTModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(store));
+      setCloudLocalItem(storageKey, JSON.stringify(store));
     } catch {
       // ignore storage quota errors
     }

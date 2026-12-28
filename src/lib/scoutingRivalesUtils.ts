@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -199,7 +200,7 @@ export function loadRivalDossiers(institutionId: string): RivalDossier[] {
 
 export function saveRivalDossiers(institutionId: string, dossiers: RivalDossier[]): void {
   try {
-    window.localStorage.setItem(`${STORAGE_KEY_PREFIX}${institutionId}`, JSON.stringify(dossiers));
+    setCloudLocalItem(`${STORAGE_KEY_PREFIX}${institutionId}`, JSON.stringify(dossiers));
   } catch {
     // ignore quota errors
   }

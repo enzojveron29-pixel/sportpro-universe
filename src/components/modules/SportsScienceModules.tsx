@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Trash2, X } from 'lucide-react';
 import { SYSTEM_MODULES } from '../../data/catalog';
@@ -128,7 +129,7 @@ const SportsScienceModulesInner: React.FC<{ moduleId: string }> = ({ moduleId })
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(store));
+      setCloudLocalItem(storageKey, JSON.stringify(store));
     } catch {
       // ignore storage quota
     }

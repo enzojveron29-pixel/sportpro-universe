@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -891,7 +892,7 @@ export function loadTorneosProStore(
 
 export function saveTorneosProStore(institutionId: string, store: TorneoProStore): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(store));
+    setCloudLocalItem(`${STORAGE_PREFIX}${institutionId}`, JSON.stringify(store));
   } catch {
     // ignore quota errors
   }

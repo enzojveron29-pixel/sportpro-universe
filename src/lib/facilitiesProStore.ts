@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   FacilityAssetRecord,
   FacilityLayoutConfig,
@@ -1239,7 +1240,7 @@ export function syncReservationToTurnosStorage(
     } else {
       parsed.slots.unshift(newSlot);
     }
-    localStorage.setItem(key, JSON.stringify(parsed));
+    setCloudLocalItem(key, JSON.stringify(parsed));
   } catch {
     // Non-blocking bridge to Turnos module
   }
@@ -1303,7 +1304,7 @@ export function loadFacilityProStoreLocal(
 export function saveFacilityProStoreLocal(institutionId: string, state: FacilityProStoreState): void {
   try {
     const key = `sportpro_facilities_pro_v1_${institutionId}`;
-    localStorage.setItem(key, JSON.stringify(state));
+    setCloudLocalItem(key, JSON.stringify(state));
   } catch {
     // Ignore storage quota errors
   }

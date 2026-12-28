@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   collection,
   deleteDoc,
@@ -848,7 +849,7 @@ export function loadTrainingLabStore(
 export function saveTrainingLabStore(institutionId: string, store: TrainingLabStore): void {
   const key = `sportpro_training_lab_v1_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(store));
+    setCloudLocalItem(key, JSON.stringify(store));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sportpro-training-lab-updated'));
     }

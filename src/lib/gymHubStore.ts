@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import type { MediaAttachment } from './mediaUtils';
 
@@ -787,7 +788,7 @@ export function loadGymHubState(institutionId: string): GymHubState {
 export function saveGymHubState(institutionId: string, state: GymHubState): void {
   const key = getGymHubStorageKey(institutionId);
   try {
-    window.localStorage.setItem(key, JSON.stringify(state));
+    setCloudLocalItem(key, JSON.stringify(state));
   } catch {
     // ignore storage quota errors gracefully
   }

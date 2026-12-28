@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import {
   collection,
   deleteDoc,
@@ -239,7 +240,7 @@ export function loadLocalMediaAssets(institutionId: string): PlanningMediaAsset[
 export function saveLocalMediaAssets(institutionId: string, assets: PlanningMediaAsset[]): void {
   const key = `sportpro_planning_media_v1_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(assets));
+    setCloudLocalItem(key, JSON.stringify(assets));
   } catch {
     // ignore
   }
@@ -272,7 +273,7 @@ export function loadMediaFolders(institutionId: string): MediaFolder[] {
 export function saveMediaFolders(institutionId: string, folders: MediaFolder[]): void {
   const key = `sportpro_planning_media_folders_v1_${institutionId}`;
   try {
-    localStorage.setItem(key, JSON.stringify(folders));
+    setCloudLocalItem(key, JSON.stringify(folders));
   } catch {
     // ignore
   }

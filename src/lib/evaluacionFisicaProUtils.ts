@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -919,7 +920,7 @@ export function loadEvaluacionStore(institutionId: string): EvaluacionFisicaProS
 
 export function saveEvaluacionStore(institutionId: string, store: EvaluacionFisicaProStore): void {
   try {
-    localStorage.setItem(getEvalStorageKey(institutionId), JSON.stringify(store));
+    setCloudLocalItem(getEvalStorageKey(institutionId), JSON.stringify(store));
   } catch {
     // ignore storage quota
   }

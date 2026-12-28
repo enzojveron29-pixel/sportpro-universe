@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from './cloudLocalWrite';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { ModuleItem } from '../types/sportpro';
@@ -279,7 +280,7 @@ export function loadMatchSheets(institutionId: string, _personas: ModuleItem[]):
 
 export function saveMatchSheets(institutionId: string, sheets: MatchSheet[]): void {
   try {
-    window.localStorage.setItem(`${STORAGE_KEY_PREFIX}${institutionId}`, JSON.stringify(sheets));
+    setCloudLocalItem(`${STORAGE_KEY_PREFIX}${institutionId}`, JSON.stringify(sheets));
   } catch {
     // ignore quota error
   }

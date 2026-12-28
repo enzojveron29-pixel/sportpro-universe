@@ -1,3 +1,4 @@
+import { setCloudLocalItem } from '../../lib/cloudLocalWrite';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BulkImportButton } from '../bulkImport/BulkImportButton';
 import {
@@ -194,7 +195,7 @@ export const CalendarModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(localEvents));
+      setCloudLocalItem(storageKey, JSON.stringify(localEvents));
     } catch {
       // Ignore quota
     }
