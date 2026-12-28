@@ -9,7 +9,7 @@ export type ComplexZoneId =
   | 'medico_video'
   | 'plaza_escudo';
 
-export type ExplorationMode = 'orbita' | 'primera_persona' | 'capas' | 'desafio';
+export type ExplorationMode = 'orbita' | 'primera_persona' | 'tercera_persona' | 'capas' | 'desafio';
 
 export type LightingPresetId = 'dia' | 'atardecer' | 'noche' | 'plano';
 

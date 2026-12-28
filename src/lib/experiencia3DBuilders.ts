@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { citySurface, cityLeafTextures } from './experienciaCityMaterials';
 import {
   ArticulatedPlayerRig,
   applyPlayerPose,
@@ -165,7 +167,6 @@ const _mat4 = new THREE.Matrix4();
 const _quat = new THREE.Quaternion();
 const _scaleVec = new THREE.Vector3();
 const _posVec = new THREE.Vector3();
-const _tintColor = new THREE.Color();
 
 function createAtmosphericSkyDome(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
   const initCfg = LIGHTING_PRESETS.dia;
@@ -329,8 +330,15 @@ function makeBuildingFacadeTexture(maxAnisotropy: number): THREE.CanvasTexture {
     for (let col = 0; col < 8; col++) {
       const lit = (row * 13 + col * 7) % 5 !== 0;
       const warm = (row + col * 3) % 4 === 0;
-      ctx.fillStyle = lit ? (warm ? '#fef08a' : '#bae6fd') : '#0f172a';
-      ctx.fillRect(10 + col * 30, 10 + row * 25, 20, 15);
+      const x = 10 + col * 30, y = 10 + row * 25;
+      const glass = ctx.createLinearGradient(x,y,x+18,y+16);
+      glass.addColorStop(0, lit ? (warm ? '#e6bf81' : '#96bfd0') : '#40586c');
+      glass.addColorStop(0.45, lit ? '#7696a7' : '#263e51');
+      glass.addColorStop(1, '#172a3a');
+      ctx.fillStyle = '#526370'; ctx.fillRect(x-1,y-1,23,18);
+      ctx.fillStyle = glass; ctx.fillRect(x,y,20,15);
+      ctx.fillStyle = 'rgba(211,228,235,.24)'; ctx.fillRect(x+9,y,1,15);
+      ctx.fillStyle = 'rgba(4,12,20,.65)'; ctx.fillRect(x-1,y+15,23,2);
     }
   }
 
@@ -780,8 +788,17 @@ export function buildComplex3DWorld(
   // ---------------------------------------------------------------------------
   // 1. EXPANSIVE METROPOLIS GROUND & CENTRAL SPORTS CAMPUS PLAZA
   // ---------------------------------------------------------------------------
+  const grassDetail = citySurface('grass', [100, 100]);
+  const stoneDetail = citySurface('stone', [12, 12]);
+  disposables.push(stoneDetail.map, stoneDetail.normal);
+  buildingWindowMaterial.normalMap = stoneDetail.normal;
+  buildingWindowMaterial.normalScale.set(0.08, 0.08);
+  concreteMat.normalMap = stoneDetail.normal; concreteMat.normalScale.set(0.25,0.25);
+  sidewalkMat.normalMap = stoneDetail.normal; sidewalkMat.normalScale.set(0.3,0.3);
+  disposables.push(grassDetail.map, grassDetail.normal);
   const terrainMat = new THREE.MeshStandardMaterial({
-    map: groundTex,
+    map: grassDetail.map,
+    normalMap: grassDetail.normal, normalScale: new THREE.Vector2(0.32, 0.32),
     roughness: 0.94,
     metalness: 0.0,
   });
@@ -1270,8 +1287,11 @@ export function buildComplex3DWorld(
   poolBasin.rotation.x = -Math.PI / 2;
   poolBasin.position.set(-4, 0.27, -4);
 
+  const waterDetail = citySurface('water', [3, 5]);
+  disposables.push(waterDetail.map, waterDetail.normal);
   const poolWaterMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x22d3ee,
+    normalMap: waterDetail.normal, normalScale: new THREE.Vector2(0.55, 0.55),
     roughness: 0.08,
     metalness: 0.08,
     transparent: true,
@@ -1606,6 +1626,7 @@ export function buildComplex3DWorld(
   fountainRim.position.set(10, 0.25, 0);
   const fountainWaterMat = new THREE.MeshPhysicalMaterial({
     color: 0x0ea5e9,
+    normalMap: waterDetail.normal, normalScale: new THREE.Vector2(0.4, 0.4),
     roughness: 0.08,
     metalness: 0.1,
     transparent: true,
@@ -2173,8 +2194,58 @@ export function buildComplex3DWorld(
 
     bGroup.add(podium, shaft, crown);
     cityGroup.add(bGroup);
+    bGroup.userData.walkObstacle = { halfX: (b.w + 2) / 2, halfZ: (b.d + 2) / 2 };
     disposables.push(podium.geometry, shaft.geometry, crown.geometry);
   });
+
+  // Repeated architectural details are batched across the skyline.
+  const facadeParts: Array<{ p: THREE.Vector3; s: THREE.Vector3; color: number }> = [];
+  const addPart = (x: number, y: number, z: number, w: number, h: number, d: number, color: number) =>
+    facadeParts.push({ p: new THREE.Vector3(x,y,z), s: new THREE.Vector3(w,h,d), color });
+  cityBlocks.forEach((b, idx) => {
+    const trim = [0x647480,0x88949b,0x536976][idx%3];
+    for (let y=5; y<b.h-1; y+=3.4) {
+      for (const side of [-1,1]) {
+        addPart(b.x,y,b.z+side*(b.d/2+0.09),b.w+0.3,0.16,0.3,trim);
+        addPart(b.x+side*(b.w/2+0.09),y,b.z,0.3,0.16,b.d+0.3,trim);
+      }
+    }
+    for (const side of [-1,1]) {
+      for (let x=-b.w/2+2; x<b.w/2; x+=4) addPart(b.x+x,b.h/2+2,b.z+side*(b.d/2+0.13),0.16,b.h-4,0.24,trim);
+      for (let z=-b.d/2+2; z<b.d/2; z+=4) addPart(b.x+side*(b.w/2+0.13),b.h/2+2,b.z+z,0.24,b.h-4,0.16,trim);
+    }
+    addPart(b.x,2.7,b.z+b.d/2+0.55,4.6,0.25,1.5,trim);
+    addPart(b.x,1.4,b.z+b.d/2+1.03,2.5,2.7,0.12,0x203d4a);
+    for (const side of [-1,1]) addPart(b.x+side*b.w*0.31,b.h+4.7,b.z,1.5,1,2.8,trim);
+  });
+  const detailGeo = new THREE.BoxGeometry(1,1,1);
+  const detailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.28 });
+  const detailMesh = new THREE.InstancedMesh(detailGeo,detailMat,facadeParts.length);
+  facadeParts.forEach((p,i) => { const matrix = new THREE.Matrix4().makeScale(p.s.x,p.s.y,p.s.z);
+    matrix.setPosition(p.p); detailMesh.setMatrixAt(i,matrix); detailMesh.setColorAt(i,new THREE.Color(p.color)); });
+  detailMesh.receiveShadow = true; cityGroup.add(detailMesh); disposables.push(detailGeo,detailMat);
+
+  // Low residential buildings along the streets between campus and skyline.
+  const houseWall = new RoundedBoxGeometry(10,4.8,8,2,0.12);
+  const houseRoof = new THREE.ConeGeometry(1,1,4);
+  const houseWindow = new THREE.BoxGeometry(1.5,1.65,0.1);
+  const houseDoor = new THREE.BoxGeometry(1.3,2.4,0.12);
+  const roofTile = new THREE.MeshStandardMaterial({ color: 0x765048, roughness: 0.88, normalMap: grassDetail.normal, normalScale: new THREE.Vector2(0.12,0.12) });
+  const wallMats = [0xc7b8a2,0xb6b5aa,0xd0baa7].map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
+  const homes = [[-100,-110],[-55,-110],[0,-110],[53,-110],[-76,128],[-15,128],[48,128],[104,128]];
+  homes.forEach(([x,z],i) => {
+    const home = new THREE.Group(); home.position.set(x,0,z);
+    home.userData.walkObstacle = { halfX: 5.2, halfZ: 4.2 };
+    const wall = new THREE.Mesh(houseWall,wallMats[i%3]); wall.position.y=2.4; wall.castShadow=!isSoftwareGl;
+    const roof = new THREE.Mesh(houseRoof,roofTile); roof.rotation.y=Math.PI/4; roof.scale.set(8,2.1,6.4); roof.position.y=5.8;
+    home.add(wall,roof);
+    for (const side of [-1,1]) for (const dx of [-3,3]) {
+      const win = new THREE.Mesh(houseWindow,glassMat); win.position.set(dx,2.65,side*4.05); home.add(win);
+    }
+    const door = new THREE.Mesh(houseDoor,darkSteelMat); door.position.set(0,1.2,4.07); home.add(door);
+    cityGroup.add(home);
+  });
+  disposables.push(houseWall,houseRoof,houseWindow,houseDoor,roofTile,...wallMats);
 
   // Broadcast TV / Telecom Tower in North-East City Sector (x = +126, z = -124)
   const tvGroup = new THREE.Group();
@@ -2236,12 +2307,13 @@ export function buildComplex3DWorld(
 
   // 12 Moving City Vehicles + Club Team Buses driving around the Ring Boulevard
   const cityVehicles: CityVehicle[] = [];
-  const carChassisGeo = new THREE.BoxGeometry(2.1, 0.85, 4.4);
-  const busChassisGeo = new THREE.BoxGeometry(2.6, 2.3, 9.2);
-  const cabGeo = new THREE.BoxGeometry(1.8, 0.65, 2.2);
+  const carChassisGeo = new RoundedBoxGeometry(2.1, 0.85, 4.4, 3, 0.24);
+  const busChassisGeo = new RoundedBoxGeometry(2.6, 2.3, 9.2, 3, 0.24);
+  const cabGeo = new RoundedBoxGeometry(1.8, 0.65, 2.2, 3, 0.24);
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.25, 10);
+  const hubGeo = new THREE.CylinderGeometry(0.19,0.19,0.265,10);
   const carColors = [0xe2e8f0, 0x38bdf8, 0xf59e0b, 0xef4444, 0x10b981, 0x94a3b8];
-  disposables.push(carChassisGeo, busChassisGeo, cabGeo, wheelGeo);
+  disposables.push(carChassisGeo, busChassisGeo, cabGeo, wheelGeo, hubGeo);
 
   for (let i = 0; i < 12; i++) {
     const isBus = i % 4 === 0;
@@ -2261,6 +2333,19 @@ export function buildComplex3DWorld(
       const cabin = new THREE.Mesh(cabGeo, glassMat);
       cabin.position.set(0, 1.38, -0.2);
       vGroup.add(cabin);
+      const roof = new THREE.Mesh(new RoundedBoxGeometry(1.55,0.12,1.5,2,0.06),vMat);
+      roof.position.set(0,1.72,-0.26); vGroup.add(roof); disposables.push(roof.geometry);
+      for (const side of [-1, 1]) {
+        const mirror = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.16, 0.32, 2, 0.07), vMat);
+        mirror.position.set(side * 1.02, 1.33, 0.45); vGroup.add(mirror); disposables.push(mirror.geometry);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.17, 0.07), new THREE.MeshStandardMaterial({ color: 0xc42b23, emissive: 0x4b0804 }));
+        tail.position.set(side * 0.68, 0.88, -2.18); vGroup.add(tail); disposables.push(tail.geometry, tail.material);
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        const windows = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.85, 7.6), glassMat);
+        windows.position.set(side * 1.3, 1.95, 0); vGroup.add(windows); disposables.push(windows.geometry);
+      }
     }
 
     const headlight = new THREE.Mesh(new THREE.BoxGeometry(isBus ? 2.1 : 1.7, 0.2, 0.1), streetLampMaterial);
@@ -2278,6 +2363,8 @@ export function buildComplex3DWorld(
       w.rotation.z = Math.PI / 2;
       w.position.set(wx, wy, wz);
       vGroup.add(w);
+      const hub = new THREE.Mesh(hubGeo,brushedSteelMat);
+      hub.rotation.z = Math.PI/2; hub.position.set(wx,wy,wz); vGroup.add(hub);
     });
 
     root.add(vGroup);
@@ -2306,39 +2393,44 @@ export function buildComplex3DWorld(
     }
   }
 
-  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 2.6, 8);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.92 });
-  const crownGeo = new THREE.ConeGeometry(2.15, 5.4, 9);
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
-
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, rawTreeCandidates.length);
-  const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, rawTreeCandidates.length);
-  trunkInst.castShadow = !isSoftwareGl;
-  crownInst.castShadow = !isSoftwareGl;
-
-  rawTreeCandidates.forEach(([x, z], idx) => {
-    const jitter = ((idx * 37) % 100) / 100;
-    const sc = 0.85 + jitter * 0.35;
-    _posVec.set(x, 1.3 * sc, z);
-    _quat.setFromAxisAngle(_upAxis, jitter * Math.PI * 2);
-    _scaleVec.set(sc, sc, sc);
-    _mat4.compose(_posVec, _quat, _scaleVec);
-    trunkInst.setMatrixAt(idx, _mat4);
-
-    _posVec.set(x, 4.1 * sc, z);
-    _mat4.compose(_posVec, _quat, _scaleVec);
-    crownInst.setMatrixAt(idx, _mat4);
-
-    _tintColor.setHSL(0.36 + (jitter - 0.5) * 0.05, 0.45, 0.24 + jitter * 0.1);
-    crownInst.setColorAt(idx, _tintColor);
+  const leafMaps = cityLeafTextures();
+  const trunkGeo = new THREE.CylinderGeometry(0.65, 1, 1, 7);
+  const trunkMat = new THREE.MeshStandardMaterial({ map: leafMaps.bark, normalMap: leafMaps.barkNormal, roughness: 0.95 });
+  const branches = new THREE.InstancedMesh(trunkGeo, trunkMat, rawTreeCandidates.length * 7);
+  const leafGeo = new THREE.PlaneGeometry(1, 1, 2, 3);
+  leafGeo.translate(0, 0.5, 0);
+  const lp = leafGeo.attributes.position;
+  for (let i = 0; i < lp.count; i++) lp.setZ(i, Math.sin(lp.getY(i) * Math.PI) * 0.12 + lp.getX(i) ** 2 * 0.2);
+  leafGeo.computeVertexNormals();
+  const foliage = leafMaps.leaves.map(map => new THREE.InstancedMesh(leafGeo,
+    new THREE.MeshStandardMaterial({ map, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.95 }), rawTreeCandidates.length * 12));
+  const up = new THREE.Vector3(0,1,0), q = new THREE.Quaternion(), m = new THREE.Matrix4();
+  const wood = (a: THREE.Vector3, b: THREE.Vector3, radius: number, index: number) => {
+    const d=b.clone().sub(a), length=d.length();
+    q.setFromUnitVectors(up,d.normalize());
+    m.compose(a.clone().lerp(b,0.5),q,new THREE.Vector3(radius,length,radius)); branches.setMatrixAt(index,m);
+  };
+  rawTreeCandidates.forEach(([x,z],idx) => {
+    const jitter=((idx*37)%100)/100, s=0.85+jitter*0.45;
+    const base=new THREE.Vector3(x,0,z), fork=new THREE.Vector3(x+0.2*s,3.5*s,z);
+    wood(base,fork,0.3*s,idx*7);
+    for (let j=0;j<6;j++) {
+      const a=j*2.399+idx, tip=new THREE.Vector3(x+Math.cos(a)*1.35*s,(4.4+j*0.32)*s,z+Math.sin(a)*1.35*s);
+      wood(fork,tip,0.12*s,idx*7+j+1);
+      for (let k=0;k<2;k++) {
+        const dir=new THREE.Vector3(Math.cos(a+k)*0.45,1,Math.sin(a+k)*0.45).normalize();
+        q.setFromUnitVectors(up,dir).multiply(new THREE.Quaternion().setFromAxisAngle(up,a+k*1.7));
+        m.compose(tip,q,new THREE.Vector3(2.5*s,2.4*s,2.5*s));
+        const n=j*2+k, mesh=foliage[n%2], slot=idx*6+Math.floor(n/2);
+        mesh.setMatrixAt(slot,m);
+        mesh.setColorAt(slot,new THREE.Color().setHSL(0.22+jitter*0.025,0.18,0.82));
+      }
+    }
   });
-  trunkInst.instanceMatrix.needsUpdate = true;
-  crownInst.instanceMatrix.needsUpdate = true;
-  if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  trunkInst.computeBoundingSphere();
-  crownInst.computeBoundingSphere();
-  treesInstanced.add(trunkInst, crownInst);
-  disposables.push(trunkGeo, trunkMat, crownGeo, crownMat);
+  foliage.forEach(mesh => { mesh.count = rawTreeCandidates.length * 6; mesh.castShadow=!isSoftwareGl; mesh.computeBoundingSphere(); });
+  branches.castShadow=!isSoftwareGl; branches.computeBoundingSphere();
+  treesInstanced.add(branches,...foliage);
+  disposables.push(trunkGeo,trunkMat,leafGeo,...foliage.map(f=>f.material),...leafMaps.leaves,leafMaps.bark,leafMaps.barkNormal);
 
   // ---------------------------------------------------------------------------
   // 10. RAIN WEATHER PARTICLES (1600 particles)

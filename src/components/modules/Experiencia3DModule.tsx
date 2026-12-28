@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createFootballHumanoid, loadFootballHumanoid, poseFootballHumanoid, releaseFootballHumanoid, type FootballHumanoidRig } from '../../lib/footballHumanoid';
 import {
   BookmarkPlus,
   Camera,
@@ -314,7 +315,7 @@ export const Experiencia3DModule: React.FC = () => {
     if (openInspector && z.id !== 'general') {
       setShowZoneCard(true);
     }
-    if (modeRef.current === 'primera_persona') {
+    if (modeRef.current === 'primera_persona' || modeRef.current === 'tercera_persona') {
       fpStateRef.current.pos.set(z.cameraTarget[0] - 8, 1.72, z.cameraTarget[2] + 14);
       fpStateRef.current.yaw = Math.atan2(
         z.cameraTarget[0] - fpStateRef.current.pos.x,
@@ -342,13 +343,16 @@ export const Experiencia3DModule: React.FC = () => {
       if (nextMode === 'orbita') {
         if (controlsRef.current) controlsRef.current.enabled = true;
         flyToZone(selectedZoneId, false);
-      } else if (nextMode === 'primera_persona') {
+      } else if (nextMode === 'primera_persona' || nextMode === 'tercera_persona') {
         if (controlsRef.current) controlsRef.current.enabled = false;
         camGoalRef.current.active = false;
-        fpStateRef.current.pos.set(-8, 1.72, 38);
-        fpStateRef.current.yaw = Math.PI;
-        fpStateRef.current.pitch = -0.04;
-        notify('1ª Persona: WASD / Flechas + Arrastra para recorrer el complejo y ciudad');
+        if (modeRef.current !== 'primera_persona' && modeRef.current !== 'tercera_persona') {
+          fpStateRef.current.pos.set(-8, 1.72, 38);
+          fpStateRef.current.yaw = Math.PI;
+          fpStateRef.current.pitch = -0.04;
+          fpStateRef.current.velY = 0;
+        }
+        notify(`${nextMode === 'tercera_persona' ? '3ª' : '1ª'} Persona: WASD o flechas para caminar, arrastrá para mirar y Shift para correr.`);
       } else if (nextMode === 'capas') {
         if (controlsRef.current) controlsRef.current.enabled = true;
         setExplodedPct((p) => (p < 35 ? 70 : p));
@@ -511,6 +515,10 @@ export const Experiencia3DModule: React.FC = () => {
         return;
       }
       keysRef.current.add(e.code);
+      if (modeRef.current === 'primera_persona' || modeRef.current === 'tercera_persona') {
+        if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+        if (e.key !== '?') return;
+      }
       if (e.key === 'h' || e.key === 'H') setDockCollapsed((v) => !v);
       if (e.key === 'r' || e.key === 'R') flyToZone('general', false);
       if (e.key === 'm' || e.key === 'M') setMeasureMode((v) => !v);
@@ -542,6 +550,7 @@ export const Experiencia3DModule: React.FC = () => {
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
+    let disposed = false;
 
     setWebglError(null);
     const isSoftwareGl = probeSoftwareWebGL();
@@ -566,6 +575,7 @@ export const Experiencia3DModule: React.FC = () => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(container.clientWidth || 1024, container.clientHeight || 600);
     renderer.domElement.style.display = 'block';
+    renderer.domElement.style.touchAction = 'none';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
 
@@ -637,6 +647,47 @@ export const Experiencia3DModule: React.FC = () => {
     );
     scene.add(world.root);
     worldRef.current = world;
+    const explorer: { avatar: FootballHumanoidRig | null } = { avatar: null };
+    const detailedActors = new Map<string, { rig: FootballHumanoidRig; original: Array<{ obj: THREE.Object3D; visible: boolean }>; active: boolean }>();
+    const pedestrians: Array<{ rig: FootballHumanoidRig; route: number }> = [];
+    const avatarShadow = new THREE.CanvasTexture((() => {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const ctx = c.getContext('2d')!, gradient = ctx.createRadialGradient(32,32,1,32,32,31);
+      gradient.addColorStop(0,'rgba(0,0,0,.55)'); gradient.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=gradient; ctx.fillRect(0,0,64,64); return c;
+    })());
+    void loadFootballHumanoid().then(() => {
+      if (disposed) return;
+      const avatar = createFootballHumanoid({ id: 'explorer', name: 'Explorador', number: '1', team: 'A', lineGroup: 'Mediocampistas',
+        roleLabel: '', visible: true, x: 50, z: 50, yawDeg: 0, heightScale: 1.05, keypoints: [] },
+        { name: activeInstitution.name, primaryColor: activeInstitution.primaryColor || '#2E8B6D', secondaryColor: '#ffffff',
+          shortsColor: '#172334', socksColor: activeInstitution.primaryColor || '#2E8B6D', gkColor: '#C68A32', visible: true }, avatarShadow);
+      if (avatar) {
+        explorer.avatar = avatar;
+        avatar.labelSprite.visible = false; avatar.selectionRing.visible = false; avatar.influenceRing.visible = false;
+        avatar.root.visible = false; scene.add(avatar.root);
+        const colors = ['#526d82','#886a51','#526c56','#745b70','#475d72','#9b7856'];
+        colors.forEach((color, i) => {
+          const rig = createFootballHumanoid({ id: `visitor_${i}`, name: 'Visitante', number: '', team: 'B', lineGroup: 'Mediocampistas',
+            roleLabel: '', visible: true, x: 50, z: 50, yawDeg: 0, heightScale: 0.96 + (i%3)*0.045, keypoints: [] },
+            { name: 'Visitantes', primaryColor: color, secondaryColor: color, shortsColor: '#263241', socksColor: '#394653', gkColor: color, visible: true }, avatarShadow);
+          if (rig) { rig.labelSprite.visible=false; rig.selectionRing.visible=false; rig.influenceRing.visible=false;
+            rig.root.visible=false; scene.add(rig.root); pedestrians.push({rig,route:i}); }
+        });
+      }
+    }).catch(() => undefined);
+    world.root.updateMatrixWorld(true);
+    const obstacles: THREE.Box3[] = [];
+    world.root.traverse(obj => {
+      if (obj.userData.walkObstacle) {
+        const { halfX, halfZ } = obj.userData.walkObstacle;
+        const p = obj.getWorldPosition(new THREE.Vector3());
+        obstacles.push(new THREE.Box3(new THREE.Vector3(p.x-halfX,0,p.z-halfZ), new THREE.Vector3(p.x+halfX,100,p.z+halfZ)));
+      } else if (obj instanceof THREE.Mesh && obj.geometry.type === 'BoxGeometry' && !obj.parent?.userData.walkObstacle) {
+        const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3());
+        if (box.min.y < 0.6 && box.max.y > 1.5 && size.x > 2 && size.z > 2 && size.x < 110 && size.z < 110) obstacles.push(box);
+      }
+    });
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -662,7 +713,8 @@ export const Experiencia3DModule: React.FC = () => {
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
-      if (modeRef.current === 'primera_persona') {
+      if (modeRef.current === 'primera_persona' || modeRef.current === 'tercera_persona') {
+        renderer.domElement.setPointerCapture(e.pointerId);
         fpStateRef.current.dragging = true;
         fpStateRef.current.lastX = e.clientX;
         fpStateRef.current.lastY = e.clientY;
@@ -672,7 +724,7 @@ export const Experiencia3DModule: React.FC = () => {
     const onPointerMove = (e: PointerEvent) => {
       updateNDC(e.clientX, e.clientY);
 
-      if (modeRef.current === 'primera_persona' && fpStateRef.current.dragging) {
+      if ((modeRef.current === 'primera_persona' || modeRef.current === 'tercera_persona') && fpStateRef.current.dragging) {
         const dx = e.clientX - fpStateRef.current.lastX;
         const dy = e.clientY - fpStateRef.current.lastY;
         fpStateRef.current.lastX = e.clientX;
@@ -723,6 +775,7 @@ export const Experiencia3DModule: React.FC = () => {
 
     const onPointerUp = (e: PointerEvent) => {
       fpStateRef.current.dragging = false;
+      if (renderer.domElement.hasPointerCapture(e.pointerId)) renderer.domElement.releasePointerCapture(e.pointerId);
       const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (moved > 7) return;
 
@@ -826,7 +879,6 @@ export const Experiencia3DModule: React.FC = () => {
     resizeObserver.observe(container);
 
     let frameId = 0;
-    let disposed = false;
     let simTimeSec = 0;
     let lastStamp = performance.now();
     let lastRadarSync = 0;
@@ -887,8 +939,46 @@ export const Experiencia3DModule: React.FC = () => {
         delta
       );
 
+      // Use the skinned model near the explorer; distant players retain the lighter rig.
+      const nearby = [...world.pitchActors, ...world.agilityActors, ...(world.gymActor ? [world.gymActor] : [])]
+        .map(actor => ({ actor, distance: camera.position.distanceTo(actor.rig.root.position) }))
+        .filter(item => item.distance < 45).sort((a,b) => a.distance-b.distance).slice(0, 6);
+      const nearIds = new Set(nearby.map(item => item.actor.id));
+      for (const actor of [...world.pitchActors, ...world.agilityActors, ...(world.gymActor ? [world.gymActor] : [])]) {
+        let entry = detailedActors.get(actor.id);
+        if (!entry && explorer.avatar && nearIds.has(actor.id)) {
+          const rig = createFootballHumanoid({ id: actor.id, name: actor.name, number: actor.number, team: actor.team,
+            lineGroup: 'Mediocampistas', roleLabel: actor.role, visible: true, x: 50, z: 50, yawDeg: 0, keypoints: [] },
+            { name: activeInstitution.name, primaryColor: actor.team === 'A' ? activeInstitution.primaryColor || '#2E8B6D' : '#C83246',
+              secondaryColor: '#ffffff', shortsColor: '#172334', socksColor: actor.team === 'A' ? '#2E8B6D' : '#C83246', gkColor: '#C68A32', visible: true }, avatarShadow);
+          if (rig) {
+            const original = actor.rig.root.children.filter(obj => obj !== actor.hitMesh && obj !== actor.visionCone).map(obj => ({ obj, visible: obj.visible }));
+            rig.labelSprite.visible = false; rig.selectionRing.visible = false; rig.influenceRing.visible = false;
+            actor.rig.root.add(rig.root);
+            entry = { rig, original, active: false }; detailedActors.set(actor.id, entry);
+          }
+        }
+        if (!entry) continue;
+        const active = nearIds.has(actor.id);
+        if (active !== entry.active) {
+          entry.original.forEach(({ obj, visible }) => { obj.visible = active ? false : visible; });
+          entry.rig.root.visible = active; entry.active = active;
+        }
+        if (active) poseFootballHumanoid(entry.rig, actor.currentSpeedMps > 5.8 ? 'esprintar' : actor.currentSpeedMps > 2.4 ? 'correr' : 'caminar',
+          simTimeSec*7 + actor.phaseOffset, simSpeedRef.current > 0 ? actor.currentSpeedMps : 0, clockSec, simTimeSec, delta);
+      }
+      for (const { rig, route } of pedestrians) {
+        const t = clockSec * 0.026 + route * 1.13;
+        const x = Math.sin(t)*91, z = route%2 ? 100.7 : -80.7;
+        rig.root.position.set(x, 0.03, z);
+        rig.root.rotation.y = Math.cos(t) >= 0 ? Math.PI/2 : -Math.PI/2;
+        rig.root.visible = camera.position.distanceTo(rig.root.position) < 55;
+        if (rig.root.visible) poseFootballHumanoid(rig, 'caminar', clockSec*6+route, 1.8, clockSec, clockSec, delta);
+      }
+
       // Camera Logic
-      if (modeRef.current !== 'primera_persona') {
+      const walking = modeRef.current === 'primera_persona' || modeRef.current === 'tercera_persona';
+      if (!walking) {
         if (followActorRef.current && selectedActorIdRef.current && modeRef.current !== 'desafio') {
           const tracked =
             world.pitchActors.find((a) => a.id === selectedActorIdRef.current) ||
@@ -945,13 +1035,15 @@ export const Experiencia3DModule: React.FC = () => {
           (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) +
           fp.virtualMove.right;
 
-        const walkSpeed = keys.has('ShiftLeft') ? 18 : 10.5;
+        const walkSpeed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 6.5 : 2.8;
         const sinY = Math.sin(fp.yaw);
         const cosY = Math.cos(fp.yaw);
-        fp.pos.x += (sinY * fwdInput - cosY * rightInput) * walkSpeed * delta;
-        fp.pos.z += (cosY * fwdInput + sinY * rightInput) * walkSpeed * delta;
-        fp.pos.x = THREE.MathUtils.clamp(fp.pos.x, -124, 124);
-        fp.pos.z = THREE.MathUtils.clamp(fp.pos.z, -104, 120);
+        const norm = Math.max(1, Math.hypot(fwdInput, rightInput));
+        const nextX = THREE.MathUtils.clamp(fp.pos.x + (sinY*fwdInput-cosY*rightInput)*walkSpeed*delta/norm, -225, 225);
+        const nextZ = THREE.MathUtils.clamp(fp.pos.z + (cosY*fwdInput+sinY*rightInput)*walkSpeed*delta/norm, -210, 185);
+        const blocked = (x: number, z: number) => obstacles.some(b => x > b.min.x-0.35 && x < b.max.x+0.35 && z > b.min.z-0.35 && z < b.max.z+0.35);
+        if (!blocked(nextX, fp.pos.z)) fp.pos.x = nextX;
+        if (!blocked(fp.pos.x, nextZ)) fp.pos.z = nextZ;
 
         if (keys.has('Space') && fp.pos.y <= 1.73) {
           fp.velY = 5.4;
@@ -960,6 +1052,33 @@ export const Experiencia3DModule: React.FC = () => {
         fp.pos.y = Math.max(1.72, fp.pos.y + fp.velY * delta);
         if (fp.pos.y <= 1.72) fp.velY = 0;
 
+        if (modeRef.current === 'tercera_persona') {
+          const avatar = explorer.avatar;
+          const moving = Math.hypot(fwdInput, rightInput) > 0.01;
+          if (avatar) {
+            avatar.root.visible = true;
+            avatar.root.position.set(fp.pos.x, fp.pos.y - 1.72, fp.pos.z);
+            avatar.root.rotation.y = fp.yaw + (moving ? Math.atan2(-rightInput, fwdInput) : 0);
+            const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
+            poseFootballHumanoid(avatar, moving ? (running ? 'esprintar' : 'caminar') : 'quieto',
+              clockSec * (running ? 10 : 6), moving ? (running ? 7 : 2) : 0, clockSec, clockSec, delta);
+          }
+          const focus = new THREE.Vector3(fp.pos.x, fp.pos.y + 0.25, fp.pos.z);
+          const pitch = THREE.MathUtils.clamp(fp.pitch, -0.65, 0.65);
+          const desired = new THREE.Vector3(fp.pos.x - sinY * 5.3, fp.pos.y + 1.15 - Math.sin(pitch)*3.5, fp.pos.z - cosY * 5.3);
+          const ray = new THREE.Ray(focus, desired.clone().sub(focus).normalize());
+          let distance = focus.distanceTo(desired);
+          const hit = new THREE.Vector3();
+          for (const box of obstacles) {
+            const point = ray.intersectBox(box, hit);
+            if (point) distance = Math.min(distance, Math.max(0.6, focus.distanceTo(point) - 0.3));
+          }
+          desired.copy(focus).addScaledVector(ray.direction, distance);
+          if (camera.position.distanceTo(desired) > 12) camera.position.copy(desired);
+          else camera.position.lerp(desired, 1 - Math.exp(-12 * delta));
+          lookTargetVec.set(fp.pos.x + sinY*3, fp.pos.y + 0.2 + Math.sin(pitch)*4, fp.pos.z + cosY*3);
+          camera.lookAt(lookTargetVec);
+        } else {
         camera.position.copy(fp.pos);
         lookTargetVec.set(
           fp.pos.x + Math.sin(fp.yaw) * Math.cos(fp.pitch) * 6,
@@ -967,6 +1086,11 @@ export const Experiencia3DModule: React.FC = () => {
           fp.pos.z + Math.cos(fp.yaw) * Math.cos(fp.pitch) * 6
         );
         camera.lookAt(lookTargetVec);
+        }
+      }
+      if (explorer.avatar && (!walking || modeRef.current === 'primera_persona')) explorer.avatar.root.visible = false;
+      if (world.poolWaterMaterial.normalMap) {
+        world.poolWaterMaterial.normalMap.offset.set(Math.sin(clockSec*0.12)*0.05, clockSec*0.018);
       }
 
       if (now - lastRadarSync > 180) {
@@ -1092,6 +1216,26 @@ export const Experiencia3DModule: React.FC = () => {
       domEl.removeEventListener('webglcontextlost', onContextLost);
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       envRT.dispose();
+      const avatar = explorer.avatar;
+      if (avatar) {
+        scene.remove(avatar.root); releaseFootballHumanoid(avatar);
+        avatar.root.traverse(obj => { if (obj instanceof THREE.Mesh) {
+          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
+        } });
+      }
+      for (const { rig } of detailedActors.values()) {
+        rig.root.removeFromParent(); releaseFootballHumanoid(rig);
+        rig.root.traverse(obj => { if (obj instanceof THREE.Mesh) {
+          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
+        } });
+      }
+      for (const { rig } of pedestrians) {
+        scene.remove(rig.root); releaseFootballHumanoid(rig);
+        rig.root.traverse(obj => { if (obj instanceof THREE.Mesh) {
+          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
+        } });
+      }
+      avatarShadow.dispose();
       disposeComplexWorld(world);
       renderer.dispose();
     };
@@ -1262,6 +1406,7 @@ export const Experiencia3DModule: React.FC = () => {
             [
               { id: 'orbita', label: 'Órbita 3D', icon: <Compass className="w-3.5 h-3.5" /> },
               { id: 'primera_persona', label: '1ª Persona', icon: <Footprints className="w-3.5 h-3.5" /> },
+              { id: 'tercera_persona', label: '3ª Persona', icon: <UserCheck className="w-3.5 h-3.5" /> },
               { id: 'capas', label: 'Capas', icon: <Layers className="w-3.5 h-3.5" /> },
               { id: 'desafio', label: 'Desafío 3D', icon: <Trophy className="w-3.5 h-3.5" /> },
             ] as const
@@ -1287,7 +1432,7 @@ export const Experiencia3DModule: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              if (mode === 'desafio' || mode === 'primera_persona') handleSelectMode('orbita');
+              if (mode === 'desafio' || mode === 'primera_persona' || mode === 'tercera_persona') handleSelectMode('orbita');
               setFollowActor(false);
               setDroneOrbit((v) => !v);
             }}
@@ -1577,7 +1722,7 @@ export const Experiencia3DModule: React.FC = () => {
       )}
 
       {/* FIRST-PERSON ON-SCREEN CONTROLS */}
-      {mode === 'primera_persona' && (
+      {(mode === 'primera_persona' || mode === 'tercera_persona') && (
         <div className="absolute bottom-28 left-4 z-20 flex flex-col items-center gap-1 p-2.5 rounded-2xl bg-[#090d16]/90 border border-white/15">
           <button
             type="button"
