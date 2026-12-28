@@ -61,6 +61,7 @@ import { LiveMechanicsStudioModal } from './components/LiveMechanicsStudioModal'
 import { SuperadminConsole } from './components/modules/SuperadminConsole';
 import { DashboardAndHomeModules } from './components/modules/DashboardAndHomeModules';
 import { AlertCenterModule } from './components/modules/AlertCenterModule';
+import { DataQualityModule } from './components/modules/DataQualityModule';
 import { AthletePortalModule } from './components/modules/AthletePortalModule';
 import { LivePulseModule } from './components/modules/LivePulseModule';
 import { UniversalOperationsModule } from './components/modules/UniversalOperationsModule';
@@ -252,6 +253,7 @@ const ModuleViewport: React.FC = React.memo(() => {
     if (mod.areaId === 'area_superadmin') return <SuperadminConsole moduleId={effectiveModuleId} />;
     if (effectiveModuleId === 'emergencias') return <EmergencyModule />;
     if (effectiveModuleId === 'alertas') return <AlertCenterModule />;
+    if (effectiveModuleId === 'calidad_registros') return <DataQualityModule />;
     if (effectiveModuleId === 'portal_deportista') return <AthletePortalModule />;
     if (effectiveModuleId === 'pulso_vivo') return <LivePulseModule mode="pulso" />;
     if (effectiveModuleId === 'comando_vivo') return <LivePulseModule mode="comando" />;
