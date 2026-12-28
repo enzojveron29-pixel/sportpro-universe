@@ -1,0 +1,11 @@
+{
+  "name": "Remix SPORTPRO UNIVERSE 51",
+  "description": "Sistema operativo integral multi-institución para clubes deportivos, gimnasios y academias de alto rendimiento.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

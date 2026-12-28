@@ -1,0 +1,2969 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdminRaw() {
+      return request.auth.token.email in [
+        'enzojoseveron@gmail.com',
+        'lic.prof.enzoveron@gmail.com',
+        'licen.enzojoseveron@gmail.com',
+        'lic.enzojveron@gmail.com'
+      ] || exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && isAdminRaw();
+    }
+
+    function isOwnerRaw(institutionId) {
+      return exists(/databases/$(database)/documents/institutions/$(institutionId)) &&
+        get(/databases/$(database)/documents/institutions/$(institutionId)).data.ownerId == request.auth.uid;
+    }
+
+    function isInstitutionOwner(institutionId) {
+      return isVerifiedUser() && isOwnerRaw(institutionId);
+    }
+
+    function hasMem(institutionId) {
+      return exists(/databases/$(database)/documents/institutions/$(institutionId)/memberships/$(request.auth.uid));
+    }
+
+    function memData(institutionId) {
+      return get(/databases/$(database)/documents/institutions/$(institutionId)/memberships/$(request.auth.uid)).data;
+    }
+
+    function isMember(institutionId) {
+      return isVerifiedUser() && hasMem(institutionId);
+    }
+
+    function isMemberOrAdmin(institutionId) {
+      return isVerifiedUser() && (hasMem(institutionId) || isAdminRaw());
+    }
+
+    function isInstMemberOrAdmin(institutionId) {
+      return isVerifiedUser() && (isAdminRaw() || isOwnerRaw(institutionId) || hasMem(institutionId));
+    }
+
+    function isStaffOrOwner(institutionId) {
+      return isVerifiedUser() && (
+        isAdminRaw() || isOwnerRaw(institutionId) || (
+          hasMem(institutionId) &&
+          memData(institutionId).role in [
+            'Presidente', 'Administrador', 'Dueño de Gimnasio',
+            'Profesor', 'Entrenador', 'Director Técnico (DT)', 'Preparador Físico',
+            'Nutricionista', 'Fisioterapeuta'
+          ]
+        )
+      );
+    }
+
+    function isLeadershipOrAdmin(institutionId) {
+      return isVerifiedUser() && (
+        isAdminRaw() || isOwnerRaw(institutionId) || (
+          hasMem(institutionId) &&
+          memData(institutionId).role in [
+            'Presidente', 'Administrador', 'Dueño de Gimnasio'
+          ]
+        )
+      );
+    }
+
+    function isValidAx02Code(code) {
+      return code is string && code.matches('^AX-02-[0-9]{3}$');
+    }
+
+    function isValidStageAxCode(code, stageNum) {
+      return code is string
+        && code[3:5] == stageNum
+        && code.matches('^AX-[0-9]{2}-(0[0-9]{2}|100)$');
+    }
+
+    function isCreateMeta(docId, institutionId, inc) {
+      return inc.id == docId
+        && inc.institutionId == institutionId
+        && inc.ownerUid == request.auth.uid
+        && inc.createdAt == request.time
+        && inc.updatedAt == request.time;
+    }
+
+    function isUpdateMeta(inc, ex) {
+      return inc.id == ex.id
+        && inc.institutionId == ex.institutionId
+        && inc.ownerUid == ex.ownerUid
+        && inc.createdAt == ex.createdAt
+        && inc.updatedAt == request.time;
+    }
+
+    function isOptHttpsUrl(d, k) {
+      return !(k in d) || (d[k] is string && d[k].size() <= 300 && (d[k] == '' || (d[k].size() >= 8 && d[k][0:8] == 'https://')));
+    }
+
+    function isOptStr(d, k, maxLen) {
+      return !(k in d) || (d[k] is string && d[k].size() <= maxLen);
+    }
+
+    function isStageLockedAmend(institutionId, inc, ex) {
+      return isLeadershipOrAdmin(institutionId) && inc.isLocked == true
+        && inc.diff(ex).affectedKeys().hasOnly(['corrections', 'versionNumber', 'accessLogs', 'history', 'updatedAt']);
+    }
+
+    function isStageMinorConsentOk(d) {
+      return !d.isMinor || (d.guardianVerified == true && d.guardianConsentVerified == true);
+    }
+
+    function isValidTieredStageCommon(d, catRe) {
+      return d.keys().hasAll([
+          'categoryId', 'status', 'privacyTier', 'protectionLevel',
+          'isMinor', 'guardianVerified', 'guardianConsentVerified',
+          'isLocked', 'payload', 'history'
+        ])
+        && d.categoryId is string && d.categoryId.matches(catRe)
+        && d.status is string && d.status.size() <= 64
+        && d.privacyTier is string && d.protectionLevel is string
+        && d.isMinor is bool && d.guardianVerified is bool
+        && d.guardianConsentVerified is bool && d.isLocked is bool
+        && d.payload is map && d.payload.keys().size() <= 50
+        && d.history is list && d.history.size() <= 30;
+    }
+
+    function isStageSelfOrGuardian(d) {
+      return d.ownerUid == request.auth.uid
+        || d.get('artistUid', '') == request.auth.uid
+        || d.get('guardianUid', '') == request.auth.uid
+        || d.get('studentUid', '') == request.auth.uid
+        || d.get('participantUid', '') == request.auth.uid;
+    }
+
+    function isAx02NonClinicalCode(code) {
+      return code in [
+        'AX-02-047',
+        'AX-02-053', 'AX-02-054', 'AX-02-055', 'AX-02-056', 'AX-02-058', 'AX-02-059', 'AX-02-060',
+        'AX-02-098', 'AX-02-099', 'AX-02-100'
+      ];
+    }
+
+    function hasClinicalRoleFields(m) {
+      return m.role in [
+        'Presidente', 'Administrador', 'Dueño de Gimnasio',
+        'Nutricionista', 'Fisioterapeuta'
+      ] && !isAx02NonClinicalCode(m.get('ax02RoleCode', ''));
+    }
+
+    function isHealthClinicalRole(institutionId) {
+      return isVerifiedUser() && (
+        isAdminRaw() || isOwnerRaw(institutionId) || (
+          hasMem(institutionId) &&
+          hasClinicalRoleFields(memData(institutionId))
+        )
+      );
+    }
+
+    function hasDerivedReadOnlyRoleField(m) {
+      return m.get('ax02RoleCode', '') == 'AX-02-098';
+    }
+
+    function isDerivedClinicalReadOnlyRole(institutionId) {
+      return isVerifiedUser()
+        && hasMem(institutionId)
+        && hasDerivedReadOnlyRoleField(memData(institutionId));
+    }
+
+    // Validation Blueprints (synchronized with firebase-blueprint.json)
+    function isValidSafeUrl(url) {
+      return url is string && url.size() <= 1200 && url.matches('^($|https://.*|/api/(chat|feed)/files/.*|/src/assets/images/.*)$');
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'officialId', 'displayName', 'email', 'role', 'activeInstitutionId', 'feeStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'officialId', 'displayName', 'email', 'phone', 'dni', 'avatarUrl', 'role', 'activeInstitutionId', 'feeStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.officialId is string && data.officialId.size() >= 5 && data.officialId.size() <= 32 && data.officialId.matches('^USR-[A-Z0-9\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('dni' in data) || (data.dni is string && data.dni.size() <= 24))
+        && (!('avatarUrl' in data) || isValidSafeUrl(data.avatarUrl))
+        && data.role is string && data.role.size() >= 2 && data.role.size() <= 48
+        && isValidId(data.activeInstitutionId)
+        && data.feeStatus in ['Vigente', 'Proxima a vencer', 'Vence hoy', 'Vitalicia', 'Pendiente']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'officialId', 'displayName', 'role', 'activeInstitutionId', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'officialId', 'displayName', 'role', 'activeInstitutionId', 'avatarUrl', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.officialId is string && data.officialId.size() >= 5 && data.officialId.size() <= 32 && data.officialId.matches('^USR-[A-Z0-9\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role is string && data.role.size() >= 2 && data.role.size() <= 48
+        && isValidId(data.activeInstitutionId)
+        && (!('avatarUrl' in data) || isValidSafeUrl(data.avatarUrl))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInstitution(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'rubro', 'primaryColor', 'secondaryColor', 'crestInitials', 'plan', 'feeStatus', 'currency', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'code', 'rubro', 'orgProfileId', 'sectorCode', 'orgProfileTitle',
+          'primaryColor', 'secondaryColor', 'crestInitials', 'plan', 'feeStatus', 'currency',
+          'ownerId', 'minorGuardianRequired', 'clinicalPrivacyEnabled', 'enabledServices',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.code is string && data.code.size() >= 3 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9\\-]+$')
+        && data.rubro is string && data.rubro.size() >= 2 && data.rubro.size() <= 120
+        && (!('orgProfileId' in data) || (data.orgProfileId is string && data.orgProfileId.size() <= 24 && data.orgProfileId.matches('^AX-01-[0-9]{3}$')))
+        && (!('sectorCode' in data) || (data.sectorCode is string && data.sectorCode.size() <= 16))
+        && (!('orgProfileTitle' in data) || (data.orgProfileTitle is string && data.orgProfileTitle.size() <= 160))
+        && data.primaryColor is string && data.primaryColor.size() == 7 && data.primaryColor.matches('^#[0-9A-Fa-f]{6}$')
+        && data.secondaryColor is string && data.secondaryColor.size() == 7 && data.secondaryColor.matches('^#[0-9A-Fa-f]{6}$')
+        && data.crestInitials is string && data.crestInitials.size() >= 1 && data.crestInitials.size() <= 6
+        && data.plan in ['Pro Club', 'Universe Enterprise', 'Smart Gym', 'Academia Elite']
+        && data.feeStatus in ['Vigente', 'Proxima a vencer', 'Vence hoy', 'Vitalicia', 'Suspendida']
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 8
+        && isValidId(data.ownerId)
+        && (!('minorGuardianRequired' in data) || data.minorGuardianRequired is bool)
+        && (!('clinicalPrivacyEnabled' in data) || data.clinicalPrivacyEnabled is bool)
+        && (!('enabledServices' in data) || isValidStringList(data.enabledServices, 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMembership(data) {
+      return data.keys().hasAll(['userId', 'institutionId', 'role', 'status', 'displayName', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'institutionId', 'role', 'roleLabel', 'ax02RoleCode', 'ax02RoleTitle',
+          'scopeLevel', 'professionalLicense', 'expiresAtISO', 'minorSafeguardingCleared',
+          'sedeId', 'sedeName', 'disciplines', 'orgProfileId', 'status', 'displayName',
+          'joinedAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidId(data.institutionId)
+        && data.role is string && data.role.size() >= 2 && data.role.size() <= 48
+        && (!('roleLabel' in data) || (data.roleLabel is string && data.roleLabel.size() <= 80))
+        && (!('ax02RoleCode' in data) || isValidAx02Code(data.ax02RoleCode))
+        && (!('ax02RoleTitle' in data) || (data.ax02RoleTitle is string && data.ax02RoleTitle.size() <= 120))
+        && (!('scopeLevel' in data) || data.scopeLevel in ['institution', 'branch', 'discipline', 'group', 'external', 'self_family'])
+        && (!('professionalLicense' in data) || (data.professionalLicense is string && data.professionalLicense.size() <= 80))
+        && (!('expiresAtISO' in data) || (data.expiresAtISO is string && data.expiresAtISO.size() <= 24))
+        && (!('minorSafeguardingCleared' in data) || data.minorSafeguardingCleared is bool)
+        && (!('sedeId' in data) || (data.sedeId is string && data.sedeId.size() <= 128))
+        && (!('sedeName' in data) || (data.sedeName is string && data.sedeName.size() <= 120))
+        && (!('disciplines' in data) || isValidStringList(data.disciplines, 20))
+        && (!('orgProfileId' in data) || (data.orgProfileId is string && data.orgProfileId.size() <= 24))
+        && data.status in ['active', 'pending', 'suspended']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'channelId', 'senderUid', 'senderName', 'senderRole', 'body', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'channelId', 'senderUid', 'senderName', 'senderRole', 'body',
+          'messageType', 'attachmentName', 'attachmentUrl', 'attachmentMime', 'attachmentSize',
+          'audioDurationSec', 'isVoiceNote', 'replyToId', 'replyToSender', 'replyToPreview',
+          'forwardedFrom', 'mentions', 'reactions', 'deliveredTo', 'readBy', 'editedAt',
+          'deletedForAll', 'hiddenForUids', 'allowedRoles', 'participantUids', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.channelId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderRole is string && data.senderRole.size() >= 2 && data.senderRole.size() <= 48
+        && data.body is string && data.body.size() <= 4000
+        && (!('messageType' in data) || data.messageType in ['text', 'image', 'video', 'audio', 'document'])
+        && isOptStr(data, 'attachmentName', 180)
+        && (!('attachmentUrl' in data) || isValidSafeUrl(data.attachmentUrl))
+        && isOptStr(data, 'attachmentMime', 100)
+        && (!('attachmentSize' in data) || (data.attachmentSize is int && data.attachmentSize >= 0 && data.attachmentSize <= 15728640))
+        && (!('audioDurationSec' in data) || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 3600))
+        && (!('isVoiceNote' in data) || data.isVoiceNote is bool)
+        && isOptStr(data, 'replyToId', 128)
+        && isOptStr(data, 'replyToSender', 120)
+        && isOptStr(data, 'replyToPreview', 240)
+        && isOptStr(data, 'forwardedFrom', 120)
+        && (!('mentions' in data) || isValidStringList(data.mentions, 40))
+        && (!('reactions' in data) || (data.reactions is map && data.reactions.keys().size() <= 24))
+        && (!('deliveredTo' in data) || isValidStringList(data.deliveredTo, 250))
+        && (!('readBy' in data) || isValidStringList(data.readBy, 250))
+        && isOptStr(data, 'editedAt', 40)
+        && (!('deletedForAll' in data) || data.deletedForAll is bool)
+        && (!('hiddenForUids' in data) || isValidStringList(data.hiddenForUids, 250))
+        && (!('allowedRoles' in data) || isValidStringList(data.allowedRoles, 25))
+        && (!('participantUids' in data) || isValidStringList(data.participantUids, 250))
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidChatConversation(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'type', 'title', 'description', 'createdBy',
+          'adminUids', 'memberUids', 'allowedRoles', 'onlyAdminsCanPost',
+          'lastMessageText', 'lastMessageAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'type', 'title', 'description', 'avatarUrl', 'sectorTag',
+          'createdBy', 'adminUids', 'memberUids', 'allowedRoles', 'onlyAdminsCanPost',
+          'lastMessageText', 'lastMessageAt', 'lastMessageSenderName', 'lastMessageType',
+          'createdAt', 'updatedAt'
+        ])
+        && data.type in ['direct', 'group', 'channel']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 400
+        && (!('avatarUrl' in data) || isValidSafeUrl(data.avatarUrl))
+        && (!('sectorTag' in data) || (data.sectorTag is string && data.sectorTag.size() <= 64))
+        && isValidStringList(data.adminUids, 100)
+        && isValidStringList(data.memberUids, 250)
+        && isValidStringList(data.allowedRoles, 25)
+        && data.onlyAdminsCanPost is bool
+        && data.lastMessageText is string && data.lastMessageText.size() <= 300
+        && data.lastMessageAt is string && data.lastMessageAt.size() <= 40
+        && (!('lastMessageSenderName' in data) || (data.lastMessageSenderName is string && data.lastMessageSenderName.size() <= 120))
+        && (!('lastMessageType' in data) || data.lastMessageType in ['text', 'image', 'video', 'audio', 'document'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+
+    function isValidFeedPost(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'authorUid', 'authorName', 'authorRole',
+          'postType', 'audienceSegment', 'urgency', 'body', 'pinned',
+          'requiresReadAck', 'readAckUids', 'totalTarget', 'reactions',
+          'comments', 'sharesCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'authorUid', 'authorName', 'authorRole',
+          'authorArea', 'authorAvatarUrl', 'postType', 'audienceSegment', 'urgency',
+          'title', 'body', 'backgroundStyle', 'media', 'poll', 'eventMeta',
+          'feelingOrTag', 'pinned', 'requiresReadAck', 'readAckUids', 'totalTarget',
+          'reactions', 'comments', 'sharesCount', 'editedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorRole is string && data.authorRole.size() >= 2 && data.authorRole.size() <= 48
+        && (!('authorArea' in data) || (data.authorArea is string && data.authorArea.size() <= 80))
+        && (!('authorAvatarUrl' in data) || isValidSafeUrl(data.authorAvatarUrl))
+        && data.postType in ['novedad', 'comunicado', 'evento', 'encuesta', 'logro']
+        && data.audienceSegment in ['Todos', 'Familias', 'Staff Técnico', 'Plantel Superior', 'Juveniles', 'Socios']
+        && data.urgency in ['Normal', 'Destacado', 'Urgente']
+        && (!('title' in data) || (data.title is string && data.title.size() <= 200))
+        && data.body is string && data.body.size() <= 6000
+        && (!('backgroundStyle' in data) || data.backgroundStyle in ['none', 'sky', 'emerald', 'amber', 'rose', 'slate'])
+        && (!('media' in data) || (data.media is list && data.media.size() <= 12 && (data.media.size() == 0 || data.media[0] is map)))
+        && (!('poll' in data) || (data.poll is map && data.poll.keys().size() <= 10))
+        && (!('eventMeta' in data) || (data.eventMeta is map && data.eventMeta.keys().size() <= 10))
+        && (!('feelingOrTag' in data) || (data.feelingOrTag is string && data.feelingOrTag.size() <= 80))
+        && data.pinned is bool
+        && data.requiresReadAck is bool
+        && isValidStringList(data.readAckUids, 500)
+        && data.totalTarget is int && data.totalTarget >= 1 && data.totalTarget <= 10000
+        && data.reactions is map && data.reactions.keys().size() <= 10
+        && data.comments is list && data.comments.size() <= 300 && (data.comments.size() == 0 || data.comments[0] is map)
+        && data.sharesCount is int && data.sharesCount >= 0 && data.sharesCount <= 100000
+        && (!('editedAt' in data) || (data.editedAt is string && data.editedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedStory(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'authorUid', 'authorName', 'authorRole',
+          'title', 'mediaKind', 'gradientClass', 'audienceSegment',
+          'viewedByUids', 'reactedByUids', 'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'authorUid', 'authorName', 'authorRole',
+          'authorAvatarUrl', 'title', 'caption', 'mediaUrl', 'mediaKind',
+          'gradientClass', 'audienceSegment', 'viewedByUids', 'reactedByUids',
+          'expiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.authorRole is string && data.authorRole.size() >= 2 && data.authorRole.size() <= 48
+        && (!('authorAvatarUrl' in data) || isValidSafeUrl(data.authorAvatarUrl))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 280))
+        && (!('mediaUrl' in data) || isValidSafeUrl(data.mediaUrl))
+        && data.mediaKind in ['image', 'text']
+        && data.gradientClass is string && data.gradientClass.size() >= 1 && data.gradientClass.size() <= 120
+        && data.audienceSegment in ['Todos', 'Familias', 'Staff Técnico', 'Plantel Superior', 'Juveniles', 'Socios']
+        && isValidStringList(data.viewedByUids, 500)
+        && isValidStringList(data.reactedByUids, 500)
+        && data.expiresAt is string && data.expiresAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+
+    function isValidPlanningRecord(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'recordType', 'title', 'status', 'ownerUid', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'institutionId', 'recordType', 'title', 'status', 'ownerUid', 'categoryId', 'planId', 'payload', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.institutionId)
+        && data.recordType in ['plan', 'macrocycle', 'mesocycle', 'microcycle', 'session', 'assignment', 'execution', 'template', 'version', 'permission', 'exercise', 'media_folder']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && isValidId(data.ownerUid)
+        && (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 128))
+        && (!('planId' in data) || (data.planId is string && data.planId.size() <= 128))
+        && data.payload is map
+        && data.payload.keys().size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanningMediaAsset(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'originalName', 'storedName', 'format', 'fileType', 'mimeType', 'sizeBytes', 'storagePath', 'downloadUrl', 'uploadedByUid', 'uploadedByName', 'tags', 'relatedExerciseIds', 'relatedSessionIds', 'relatedPlanIds', 'status', 'isFavorite', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'institutionId', 'originalName', 'storedName', 'format', 'fileType', 'mimeType', 'sizeBytes', 'storagePath', 'downloadUrl', 'uploadedByUid', 'uploadedByName', 'description', 'folderId', 'sport', 'category', 'tags', 'relatedExerciseIds', 'relatedSessionIds', 'relatedPlanIds', 'status', 'isFavorite', 'createdAt', 'updatedAt'])
+        && data.originalName is string && data.originalName.size() >= 1 && data.originalName.size() <= 180
+        && data.storedName is string && data.storedName.size() >= 1 && data.storedName.size() <= 220
+        && data.format is string && data.format.size() >= 2 && data.format.size() <= 16
+        && data.fileType in ['image', 'video', 'gif', 'pdf']
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 262144000
+        && data.storagePath is string && data.storagePath.size() >= 3 && data.storagePath.size() <= 360
+        && data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 1000
+        && !data.downloadUrl.matches('^data:.*')
+        && data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128))
+        && (!('sport' in data) || (data.sport is string && data.sport.size() <= 80))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || data.tags[0] is string)
+        && data.relatedExerciseIds is list && data.relatedExerciseIds.size() <= 30 && (data.relatedExerciseIds.size() == 0 || data.relatedExerciseIds[0] is string)
+        && data.relatedSessionIds is list && data.relatedSessionIds.size() <= 30 && (data.relatedSessionIds.size() == 0 || data.relatedSessionIds[0] is string)
+        && data.relatedPlanIds is list && data.relatedPlanIds.size() <= 30 && (data.relatedPlanIds.size() == 0 || data.relatedPlanIds[0] is string)
+        && data.status in ['active', 'archived']
+        && data.isFavorite is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseRecord(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'ownerUid', 'code', 'name', 'scope', 'status', 'permissions', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'code', 'name', 'scope', 'status', 'permissions', 'payload', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 180
+        && data.scope in ['global', 'institutional', 'personal']
+        && data.status in ['borrador', 'publicado', 'archivado']
+        && data.permissions is map
+        && data.permissions.keys().size() <= 16
+        && data.payload is map
+        && data.payload.keys().size() <= 90
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseTaxonomy(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'ownerUid', 'name', 'status', 'permissions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'name', 'color', 'description', 'status', 'permissions', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('color' in data) || (data.color is string && data.color.size() <= 24))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.status in ['active', 'archived']
+        && data.permissions is map
+        && data.permissions.keys().size() <= 12
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseMediaMeta(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'ownerUid', 'title', 'fileName', 'mediaType', 'mimeType', 'sizeBytes', 'storagePath', 'downloadUrl', 'relatedExerciseIds', 'status', 'permissions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'title', 'description', 'fileName', 'mediaType', 'mimeType', 'sizeBytes', 'storagePath', 'downloadUrl', 'relatedExerciseIds', 'status', 'permissions', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.mediaType in ['image', 'video', 'gif', 'pdf']
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 262144000
+        && data.storagePath is string && data.storagePath.size() >= 3 && data.storagePath.size() <= 360
+        && data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 1200
+        && !data.downloadUrl.matches('^data:.*')
+        && data.relatedExerciseIds is list && data.relatedExerciseIds.size() <= 40 && (data.relatedExerciseIds.size() == 0 || data.relatedExerciseIds[0] is string)
+        && data.status in ['active', 'archived']
+        && data.permissions is map
+        && data.permissions.keys().size() <= 12
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseRelation(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'status', 'permissions', 'payload', 'createdAt', 'updatedAt'])
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 40
+        && data.permissions is map
+        && data.permissions.keys().size() <= 12
+        && data.payload is map
+        && data.payload.keys().size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseHistory(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'exerciseId', 'action', 'summary', 'status', 'permissions', 'createdAt', 'updatedAt'])
+        && isValidId(data.exerciseId)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 40
+        && data.permissions is map
+        && data.permissions.keys().size() <= 12
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutDoc(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'code', 'title', 'status', 'scope', 'version', 'payload', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status in ['Borrador', 'En preparación', 'Programado', 'En ejecución', 'Finalizado', 'Cancelado']
+        && data.scope in ['institutional', 'personal']
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.payload is map
+        && data.payload.keys().size() <= 90
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutComponent(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'workoutId', 'ownerUid', 'scope', 'status', 'payload', 'createdAt', 'updatedAt'])
+        && isValidId(data.workoutId)
+        && isValidId(data.ownerUid)
+        && data.scope in ['institutional', 'personal']
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 48
+        && data.payload is map
+        && data.payload.keys().size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutMedia(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'workoutId', 'ownerUid', 'targetScope', 'targetId', 'assetId', 'title', 'mediaType', 'storagePath', 'downloadUrl', 'status', 'createdAt', 'updatedAt'])
+        && data.workoutId is string
+        && data.targetScope in ['workout', 'block', 'exercise', 'instructions', 'notes', 'diagram']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.mediaType in ['image', 'video', 'gif', 'pdf']
+        && data.storagePath is string && data.storagePath.size() >= 3 && data.storagePath.size() <= 360
+        && data.downloadUrl is string && data.downloadUrl.size() >= 1 && data.downloadUrl.size() <= 1200
+        && !data.downloadUrl.matches('^data:.*')
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutHistory(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'workoutId', 'ownerUid', 'action', 'summary', 'version', 'createdAt'])
+        && isValidId(data.workoutId)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSportDisciplineDoc(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'name', 'code', 'status', 'payload', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.status in ['active', 'archived']
+        && data.payload is map
+        && data.payload.keys().size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDisciplineCategoryDoc(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'sportId', 'ownerUid', 'name', 'code', 'archiveStatus', 'payload', 'createdAt', 'updatedAt'])
+        && isValidId(data.sportId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.archiveStatus in ['active', 'archived']
+        && data.payload is map
+        && data.payload.keys().size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrainingAreaDoc(data) {
+      return data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'name', 'status', 'payload', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.status in ['active', 'archived']
+        && data.payload is map
+        && data.payload.keys().size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonCentral(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'ownerUid', 'legajoCode', 'dedupeHash', 'fullName',
+          'profileKind', 'roleTag', 'primaryDiscipline', 'categoryName', 'status',
+          'isMinor', 'minorProtectionLevel', 'medicalBadge', 'feeStatus', 'smartQrCode',
+          'guardianUids', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'ownerUid', 'linkedUserId', 'legajoCode', 'dedupeHash',
+          'fullName', 'profileKind', 'roleTag', 'ax02RoleCode', 'ax02RoleTitle',
+          'professionalLicense', 'expiresAtISO', 'sedeName', 'primaryDiscipline', 'disciplineIds',
+          'categoryId', 'categoryName', 'groupNames', 'squadRole', 'jerseyNumber',
+          'positionOrSpecialty', 'status', 'isMinor', 'minorProtectionLevel',
+          'availabilityPct', 'attendancePct', 'medicalBadge', 'feeStatus', 'passportScore',
+          'smartQrCode', 'guardianUids', 'avatarUrl', 'createdAtISO', 'updatedAtISO',
+          'createdAt', 'updatedAt'
+        ])
+        && isOptStr(data, 'linkedUserId', 128)
+        && data.legajoCode is string && data.legajoCode.size() >= 2 && data.legajoCode.size() <= 40
+        && data.dedupeHash is string && data.dedupeHash.size() >= 2 && data.dedupeHash.size() <= 80
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && data.profileKind in ['Deportista', 'Socio Gym', 'Cuerpo Técnico', 'Staff Salud', 'Directivo / Admin', 'Padre/Tutor']
+        && data.roleTag is string && data.roleTag.size() >= 2 && data.roleTag.size() <= 64
+        && (!('ax02RoleCode' in data) || isValidAx02Code(data.ax02RoleCode))
+        && isOptStr(data, 'ax02RoleTitle', 120)
+        && isOptStr(data, 'professionalLicense', 80)
+        && isOptStr(data, 'expiresAtISO', 24)
+        && isOptStr(data, 'sedeName', 120)
+        && data.primaryDiscipline is string && data.primaryDiscipline.size() >= 1 && data.primaryDiscipline.size() <= 100
+        && (!('disciplineIds' in data) || isValidStringList(data.disciplineIds, 20))
+        && isOptStr(data, 'categoryId', 128)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100
+        && (!('groupNames' in data) || isValidStringList(data.groupNames, 20))
+        && isOptStr(data, 'squadRole', 48)
+        && isOptStr(data, 'jerseyNumber', 16)
+        && isOptStr(data, 'positionOrSpecialty', 100)
+        && data.status in ['Habilitado', 'Activo', 'Rehabilitación', 'Diferenciado', 'Lesionado', 'Suspendido', 'Inactivo']
+        && data.isMinor is bool
+        && data.minorProtectionLevel in ['standard', 'strict_minor']
+        && (!('availabilityPct' in data) || (data.availabilityPct is int && data.availabilityPct >= 0 && data.availabilityPct <= 100))
+        && (!('attendancePct' in data) || (data.attendancePct is int && data.attendancePct >= 0 && data.attendancePct <= 100))
+        && data.medicalBadge in ['Vigente', 'Próximo a vencer', 'Vencido', 'Pendiente']
+        && data.feeStatus in ['Al día', 'Próxima a vencer', 'Vence hoy', 'Pendiente', 'Becado']
+        && (!('passportScore' in data) || (data.passportScore is int && data.passportScore >= 0 && data.passportScore <= 100))
+        && data.smartQrCode is string && data.smartQrCode.size() >= 3 && data.smartQrCode.size() <= 80
+        && isValidStringList(data.guardianUids, 10)
+        && (!('avatarUrl' in data) || isValidSafeUrl(data.avatarUrl))
+        && isOptStr(data, 'createdAtISO', 40)
+        && isOptStr(data, 'updatedAtISO', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonPrivateDossier(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'personId', 'ownerUid', 'isMinor', 'dni',
+          'guardianUids', 'documents', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'personId', 'ownerUid', 'linkedUserId', 'isMinor',
+          'dni', 'birthDateISO', 'phone', 'email', 'address', 'bloodType',
+          'medicalInsurance', 'allergies', 'medicalNotes', 'medicalExpiryISO',
+          'guardianName', 'guardianDni', 'guardianPhone', 'guardianEmail',
+          'guardianRelation', 'guardianUids', 'emergencyPhone', 'documents', 'notes',
+          'updatedAtISO', 'createdAt', 'updatedAt'
+        ])
+        && isOptStr(data, 'linkedUserId', 128)
+        && data.isMinor is bool
+        && data.dni is string && data.dni.size() <= 32
+        && isOptStr(data, 'birthDateISO', 24)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'email', 160)
+        && isOptStr(data, 'address', 240)
+        && isOptStr(data, 'bloodType', 16)
+        && isOptStr(data, 'medicalInsurance', 120)
+        && isOptStr(data, 'allergies', 400)
+        && isOptStr(data, 'medicalNotes', 1200)
+        && isOptStr(data, 'medicalExpiryISO', 24)
+        && isOptStr(data, 'guardianName', 140)
+        && isOptStr(data, 'guardianDni', 32)
+        && isOptStr(data, 'guardianPhone', 40)
+        && isOptStr(data, 'guardianEmail', 160)
+        && isOptStr(data, 'guardianRelation', 64)
+        && isValidStringList(data.guardianUids, 10)
+        && isOptStr(data, 'emergencyPhone', 40)
+        && data.documents is list && data.documents.size() <= 40 && (data.documents.size() == 0 || data.documents[0] is map)
+        && data.notes is list && data.notes.size() <= 50 && (data.notes.size() == 0 || data.notes[0] is map)
+        && isOptStr(data, 'updatedAtISO', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonInvitation(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'createdByUid', 'inviteCode', 'inviteeName', 'email',
+          'targetRole', 'profileKind', 'categoryName', 'status', 'expiresAtISO',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'createdByUid', 'inviteCode', 'inviteeName', 'email',
+          'targetRole', 'ax02RoleCode', 'ax02RoleTitle', 'profileKind', 'discipline',
+          'categoryName', 'personId', 'status', 'expiresAtISO', 'acceptedByUid',
+          'note', 'createdAtISO', 'updatedAtISO', 'createdAt', 'updatedAt'
+        ])
+        && data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 40
+        && data.inviteeName is string && data.inviteeName.size() >= 1 && data.inviteeName.size() <= 140
+        && data.email is string && data.email.size() <= 160
+        && data.targetRole is string && data.targetRole.size() >= 2 && data.targetRole.size() <= 64
+        && (!('ax02RoleCode' in data) || isValidAx02Code(data.ax02RoleCode))
+        && isOptStr(data, 'ax02RoleTitle', 120)
+        && data.profileKind is string && data.profileKind.size() >= 2 && data.profileKind.size() <= 48
+        && isOptStr(data, 'discipline', 100)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100
+        && isOptStr(data, 'personId', 128)
+        && data.status in ['pending', 'accepted', 'revoked', 'expired']
+        && data.expiresAtISO is string && data.expiresAtISO.size() <= 40
+        && isOptStr(data, 'acceptedByUid', 128)
+        && isOptStr(data, 'note', 280)
+        && isOptStr(data, 'createdAtISO', 40)
+        && isOptStr(data, 'updatedAtISO', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJoinRequest(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'applicantUid', 'fullName', 'dni', 'requestedRole',
+          'profileKind', 'discipline', 'categoryName', 'isMinor', 'note', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'applicantUid', 'fullName', 'dni', 'email', 'phone',
+          'requestedRole', 'ax02RoleCode', 'ax02RoleTitle', 'professionalLicense',
+          'expiresAtISO', 'sedeName', 'profileKind', 'discipline', 'categoryName', 'isMinor',
+          'guardianName', 'guardianPhone', 'note', 'matchedPersonId', 'status',
+          'reviewedByUid', 'createdAtISO', 'updatedAtISO', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.applicantUid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 140
+        && data.dni is string && data.dni.size() >= 3 && data.dni.size() <= 32
+        && isOptStr(data, 'email', 160)
+        && isOptStr(data, 'phone', 40)
+        && data.requestedRole is string && data.requestedRole.size() >= 2 && data.requestedRole.size() <= 64
+        && (!('ax02RoleCode' in data) || isValidAx02Code(data.ax02RoleCode))
+        && isOptStr(data, 'ax02RoleTitle', 120)
+        && isOptStr(data, 'professionalLicense', 80)
+        && isOptStr(data, 'expiresAtISO', 24)
+        && isOptStr(data, 'sedeName', 120)
+        && data.profileKind is string && data.profileKind.size() >= 2 && data.profileKind.size() <= 48
+        && data.discipline is string && data.discipline.size() >= 1 && data.discipline.size() <= 100
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100
+        && data.isMinor is bool
+        && isOptStr(data, 'guardianName', 140)
+        && isOptStr(data, 'guardianPhone', 40)
+        && data.note is string && data.note.size() <= 400
+        && isOptStr(data, 'matchedPersonId', 128)
+        && data.status in ['Pendiente', 'Aprobado', 'Rechazado']
+        && isOptStr(data, 'reviewedByUid', 128)
+        && isOptStr(data, 'createdAtISO', 40)
+        && isOptStr(data, 'updatedAtISO', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyLink(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'ownerUid', 'guardianUid', 'familyTitle', 'guardianName',
+          'guardianDni', 'guardianPhone', 'guardianEmail', 'relation', 'dependentPersonIds',
+          'dependentsSummary', 'pickupContacts', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'ownerUid', 'guardianUid', 'familyTitle', 'guardianName',
+          'guardianDni', 'guardianPhone', 'guardianEmail', 'relation', 'dependentPersonIds',
+          'dependentsSummary', 'pickupContacts', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.guardianUid)
+        && data.familyTitle is string && data.familyTitle.size() >= 2 && data.familyTitle.size() <= 140
+        && data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 140
+        && data.guardianDni is string && data.guardianDni.size() <= 32
+        && data.guardianPhone is string && data.guardianPhone.size() <= 40
+        && data.guardianEmail is string && data.guardianEmail.size() <= 160
+        && data.relation is string && data.relation.size() >= 2 && data.relation.size() <= 48
+        && isValidStringList(data.dependentPersonIds, 15)
+        && data.dependentsSummary is list && data.dependentsSummary.size() <= 15 && (data.dependentsSummary.size() == 0 || data.dependentsSummary[0] is map)
+        && data.pickupContacts is list && data.pickupContacts.size() <= 15 && (data.pickupContacts.size() == 0 || data.pickupContacts[0] is map)
+        && data.status in ['Activo', 'Pendiente', 'Suspendido']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyAuthorization(data) {
+      return data.keys().hasAll([
+          'id', 'institutionId', 'ownerUid', 'familyId', 'guardianUid', 'minorPersonId',
+          'minorName', 'category', 'title', 'eventDateISO', 'location', 'description',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'institutionId', 'ownerUid', 'familyId', 'guardianUid', 'minorPersonId',
+          'minorName', 'category', 'title', 'eventDateISO', 'location', 'description',
+          'status', 'signedByUid', 'signedByName', 'signedAtISO', 'signatureRef',
+          'observationNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.familyId)
+        && isValidId(data.guardianUid)
+        && isValidId(data.minorPersonId)
+        && data.minorName is string && data.minorName.size() >= 2 && data.minorName.size() <= 140
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 64
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.eventDateISO is string && data.eventDateISO.size() <= 32
+        && data.location is string && data.location.size() <= 160
+        && data.description is string && data.description.size() <= 800
+        && data.status in ['Pendiente', 'Autorizado', 'Rechazado', 'Vencido']
+        && isOptStr(data, 'signedByUid', 128)
+        && isOptStr(data, 'signedByName', 140)
+        && isOptStr(data, 'signedAtISO', 40)
+        && (!('signatureRef' in data) || (data.signatureRef is string && data.signatureRef.size() <= 240 && !data.signatureRef.matches('^(data:|javascript:).*')))
+        && isOptStr(data, 'observationNote', 320)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonSubmoduleRecord(data) {
+      return data.keys().hasAll(['id', 'institutionId', 'ownerUid', 'recordType', 'title', 'status', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'personId', 'linkedUserId', 'recordType', 'title', 'status', 'payload', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && isOptStr(data, 'personId', 128)
+        && isOptStr(data, 'linkedUserId', 128)
+        && data.recordType is string && data.recordType.size() >= 2 && data.recordType.size() <= 48
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 48
+        && data.payload is map && data.payload.keys().size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformOrgProfileOverride(data) {
+      return data.keys().hasOnly(['id', 'code', 'sectorId', 'title', 'active', 'notes', 'updatedByUid', 'updatedAt'])
+        && data.id is string && data.id.matches('^AX-01-[0-9]{3}$')
+        && data.code is string && data.code.matches('^AX-01-[0-9]{3}$')
+        && data.sectorId is string && data.sectorId.size() >= 2 && data.sectorId.size() <= 16
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.active is bool
+        && isOptStr(data, 'notes', 400)
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformRoleProfileOverride(data) {
+      return data.keys().hasOnly(['id', 'code', 'categoryId', 'baseRole', 'title', 'active', 'notes', 'updatedByUid', 'updatedAt'])
+        && isValidAx02Code(data.id)
+        && isValidAx02Code(data.code)
+        && data.categoryId is string && data.categoryId.size() >= 2 && data.categoryId.size() <= 16
+        && data.baseRole is string && data.baseRole.size() >= 2 && data.baseRole.size() <= 48
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.active is bool
+        && isOptStr(data, 'notes', 400)
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    // Ultra collections enforce strict key allowlists, ownership, and server timestamps inline in their match blocks.
+
+    // Collection-specific validators below are scoped directly inside their respective match blocks to stay within Firebase Rules compiler scope limits.
+
+    function isValidStage34Base(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.privacyTier in ['staff_internal', 'athlete_shared', 'family_authorized', 'interdisciplinary_clinical']
+        && data.clinicalRestrictionMode in ['none', 'non_clinical_operational', 'clinical_restricted']
+        && (!('linkedUserId' in data) || (data.linkedUserId is string && data.linkedUserId.size() <= 128))
+        && (!('guardianUids' in data) || isValidStringList(data.guardianUids, 10))
+        && data.isMinorSubject is bool
+        && data.guardianConsentVerified is bool
+        && data.coordinatorApproved is bool
+        && (!('functionalRestrictionsSummary' in data) || (data.functionalRestrictionsSummary is string && data.functionalRestrictionsSummary.size() <= 600))
+        && data.payload is map
+        && data.payload.keys().size() <= 40
+        && data.history is list && data.history.size() <= 40 && (data.history.size() == 0 || data.history[0] is map);
+    }
+
+
+    function canReadTieredStageRecord(institutionId, data) {
+      return isVerifiedUser() && (
+        isAdminRaw()
+        || (
+          data.privacyTier == 'interdisciplinary_clinical' && (
+            isHealthClinicalRole(institutionId) ||
+            isDerivedClinicalReadOnlyRole(institutionId) ||
+            (hasMem(institutionId) && data.linkedUserId == request.auth.uid)
+          )
+        )
+        || (
+          data.privacyTier in ['athlete_shared', 'family_authorized', 'staff_internal'] && isStaffOrOwner(institutionId)
+        )
+        || (
+          data.privacyTier in ['athlete_shared', 'family_authorized'] &&
+          hasMem(institutionId) && (
+            data.linkedUserId == request.auth.uid ||
+            (
+              request.auth.uid in data.guardianUids && (
+                data.privacyTier == 'athlete_shared' ||
+                (data.coordinatorApproved == true && (!data.isMinorSubject || data.guardianConsentVerified == true))
+              )
+            )
+          )
+        )
+      );
+    }
+
+    function canCreateTieredStageRecord(institutionId, data) {
+      return (data.clinicalRestrictionMode == 'clinical_restricted' ? isHealthClinicalRole(institutionId) : isStaffOrOwner(institutionId))
+        || (data.privacyTier == 'athlete_shared' && data.clinicalRestrictionMode == 'none' && isMember(institutionId) && data.linkedUserId == request.auth.uid);
+    }
+
+    function canUpdateTieredStageRecord(institutionId, inData, exData) {
+      return (inData.clinicalRestrictionMode == 'clinical_restricted' ? isHealthClinicalRole(institutionId) : isStaffOrOwner(institutionId))
+        || (
+          exData.privacyTier == 'family_authorized' &&
+          isMember(institutionId) &&
+          request.auth.uid in exData.guardianUids &&
+          inData.diff(exData).affectedKeys().hasOnly(['guardianConsentVerified', 'status', 'history', 'updatedAt'])
+        );
+    }
+
+
+    function isValidPersonSubmoduleCreate(institutionId, recordId, inData) {
+      return isVerifiedUser()
+        && isValidPersonSubmoduleRecord(inData)
+        && isCreateMeta(recordId, institutionId, inData);
+    }
+
+    function isValidPersonSubmoduleUpdate(institutionId, recordId, inData, exData) {
+      return isVerifiedUser()
+        && isValidPersonSubmoduleRecord(inData)
+        && isUpdateMeta(inData, exData);
+    }
+
+    function canMutatePersonSubmoduleFields(inData, exData) {
+      return inData.diff(exData).affectedKeys().hasOnly(['personId', 'linkedUserId', 'title', 'status', 'payload', 'updatedAt']);
+    }
+
+    // Connection test path
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Exact-code institution lookup (no list scraping)
+    match /institution_codes/{code} {
+      function isValidInstitutionCode(data) {
+        return data.keys().hasAll(['code', 'institutionId', 'name', 'rubro', 'ownerId', 'createdAt'])
+          && data.keys().hasOnly(['code', 'institutionId', 'name', 'rubro', 'ownerId', 'createdAt'])
+          && data.code is string && data.code.size() >= 3 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9\\-]+$')
+          && isValidId(data.institutionId)
+          && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+          && data.rubro is string && data.rubro.size() >= 2 && data.rubro.size() <= 120
+          && isValidId(data.ownerId)
+          && data.createdAt is timestamp;
+      }
+      allow get: if isVerifiedUser() && isValidId(code);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(code)
+        && isValidInstitutionCode(incoming())
+        && incoming().code == code
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/institutions/$(incoming().institutionId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(code);
+    }
+
+    // Superadmin registry
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdminRaw());
+      allow write: if false;
+    }
+
+    // Global Multi-Sport Exercise Library (curated by Superadmin)
+    match /global_exercises/{exerciseId} {
+      allow get: if isVerifiedUser() && isValidId(exerciseId) && (existing().scope == 'global' || isAdminRaw());
+      allow list: if isVerifiedUser() && (resource.data.scope == 'global' || isAdminRaw());
+      allow create: if isAdmin()
+        && isValidId(exerciseId)
+        && isValidExerciseRecord(incoming())
+        && incoming().id == exerciseId
+        && incoming().scope == 'global'
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(exerciseId)
+        && isValidExerciseRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().institutionId == existing().institutionId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'status', 'permissions', 'payload', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(exerciseId);
+    }
+
+    // Private User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdminRaw());
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdminRaw());
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPrivate(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role != 'Superadmin'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'dni', 'avatarUrl', 'activeInstitutionId', 'feeStatus', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Private per-user institutional chat, social feed, visual, help & notification state preferences
+      match /{prefCol}/{institutionId} {
+        function isPrefScopeOk() {
+          return prefCol in ['chat_prefs', 'feed_prefs', 'visual_prefs', 'help_prefs', 'notification_state'] && isVerifiedUser() && isValidId(userId) && isValidId(institutionId);
+        }
+        function isValidPrefDoc(col, data) {
+          return col == 'chat_prefs'
+            ? (
+                data.keys().hasOnly(['userId', 'institutionId', 'pinnedConvIds', 'archivedConvIds', 'mutedConvIds', 'favoriteConvIds', 'lastReadByConv', 'availability', 'notifSound', 'notifDesktop', 'notifDirectOnly', 'notifMentionsOnly', 'updatedAt'])
+                && isValidStringList(data.pinnedConvIds, 100)
+                && isValidStringList(data.archivedConvIds, 200)
+                && isValidStringList(data.mutedConvIds, 200)
+                && isValidStringList(data.favoriteConvIds, 100)
+                && data.lastReadByConv is map && data.lastReadByConv.keys().size() <= 300
+                && data.availability in ['Disponible', 'En entrenamiento', 'Ocupado', 'Solo urgencias']
+                && data.notifSound is bool && data.notifDesktop is bool && data.notifDirectOnly is bool && data.notifMentionsOnly is bool
+                && data.updatedAt is timestamp
+              )
+            : col == 'feed_prefs'
+            ? (
+                data.keys().hasOnly(['userId', 'institutionId', 'savedPostIds', 'hiddenPostIds', 'updatedAt'])
+                && isValidStringList(data.savedPostIds, 300)
+                && isValidStringList(data.hiddenPostIds, 300)
+                && data.updatedAt is timestamp
+              )
+            : (
+                data.keys().hasOnly(['userId', 'institutionId', 'prefs', 'updatedAt'])
+                && data.prefs is map
+                && data.prefs.keys().size() <= 30
+                && data.updatedAt is timestamp
+              );
+        }
+        allow get, delete: if isPrefScopeOk() && (request.auth.uid == userId || (prefCol != 'notification_state' && isAdminRaw()));
+        allow list: if prefCol in ['chat_prefs', 'feed_prefs', 'visual_prefs', 'help_prefs', 'notification_state'] && isVerifiedUser() && resource.data.userId == request.auth.uid;
+        allow create: if isPrefScopeOk() && request.auth.uid == userId
+          && isValidPrefDoc(prefCol, incoming())
+          && incoming().userId == userId && incoming().institutionId == institutionId && incoming().updatedAt == request.time;
+        allow update: if isPrefScopeOk() && request.auth.uid == userId
+          && isValidPrefDoc(prefCol, incoming())
+          && incoming().userId == existing().userId && incoming().institutionId == existing().institutionId && incoming().updatedAt == request.time;
+      }
+
+      // User-scoped multi-institution membership directory (supports distinct role per institution)
+      match /memberships/{institutionId} {
+        allow get: if isVerifiedUser() && isValidId(userId) && isValidId(institutionId) && (request.auth.uid == userId || isLeadershipOrAdmin(institutionId));
+        allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdminRaw());
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(institutionId)
+          && isValidMembership(incoming())
+          && incoming().userId == userId
+          && incoming().institutionId == institutionId
+          && incoming().role != 'Superadmin'
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isLeadershipOrAdmin(institutionId) ||
+            (
+              request.auth.uid == userId &&
+              (
+                getAfter(/databases/$(database)/documents/institutions/$(institutionId)).data.ownerId == request.auth.uid ||
+                !(incoming().role in ['Presidente', 'Administrador', 'Dueño de Gimnasio'])
+              )
+            )
+          );
+        allow update: if isValidId(userId)
+          && isValidId(institutionId)
+          && isValidMembership(incoming())
+          && incoming().userId == existing().userId
+          && incoming().institutionId == existing().institutionId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().role != 'Superadmin'
+          && incoming().updatedAt == request.time
+          && isLeadershipOrAdmin(institutionId);
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(userId) && isValidId(institutionId);
+      }
+    }
+
+    // Global AX-01 & AX-02 Catalog Overrides + Ultra Live App Editor 3.0 + Help CMS & Feedback
+    match /{topCol}/{docId} {
+      allow get: if (topCol == 'platform_config' && docId == 'splash_screen') || (isVerifiedUser() && (
+        (topCol == 'platform_org_profiles' && docId.matches('^AX-01-[0-9]{3}$')) ||
+        (topCol == 'platform_role_profiles' && docId.matches('^AX-02-[0-9]{3}$')) ||
+        (topCol in ['help_settings', 'help_versions']) ||
+        (topCol in ['help_articles', 'help_tutorials'] && (resource == null || resource.data.status == 'published')) ||
+        (topCol in ['help_feedback', 'help_analytics_events'] && (resource == null || resource.data.userId == request.auth.uid)) ||
+        (topCol in ['ultra_live_config', 'ultra_versions', 'ultra_backups', 'ultra_locks', 'ultra_diagnostics', 'help_articles', 'help_tutorials', 'help_feedback', 'help_analytics_events'] && isAdminRaw()) ||
+        (topCol == 'ultra_live_config' && (resource == null || (resource.data.status == 'published' && (resource.data.institutionId == '*' || hasMem(resource.data.institutionId)))))
+      ));
+      allow list: if isVerifiedUser() && (
+        topCol in ['platform_org_profiles', 'platform_role_profiles', 'help_settings', 'help_versions'] ||
+        (topCol in ['platform_config', 'ultra_live_config', 'ultra_versions', 'ultra_backups', 'ultra_locks', 'ultra_diagnostics', 'help_articles', 'help_tutorials', 'help_feedback', 'help_analytics_events'] && isAdminRaw()) ||
+        (topCol == 'ultra_live_config' && resource.data.status == 'published' && (resource.data.institutionId == '*' || hasMem(resource.data.institutionId))) ||
+        (topCol in ['help_articles', 'help_tutorials'] && resource.data.status == 'published') ||
+        (topCol in ['help_feedback', 'help_analytics_events'] && resource.data.userId == request.auth.uid)
+      );
+      allow delete: if isAdmin() && (
+        (topCol == 'platform_org_profiles' && docId.matches('^AX-01-[0-9]{3}$')) ||
+        (topCol == 'platform_role_profiles' && docId.matches('^AX-02-[0-9]{3}$')) ||
+        topCol in ['platform_config', 'ultra_live_config', 'ultra_versions', 'ultra_backups', 'ultra_locks', 'ultra_diagnostics', 'help_settings', 'help_articles', 'help_tutorials']
+      );
+      allow create, update: if isVerifiedUser() && (
+        (resource == null && topCol in ['help_feedback', 'help_analytics_events'] && isValidId(docId) && incoming().userId == request.auth.uid && incoming().helpId is string && incoming().createdAt == request.time) ||
+        (isAdminRaw() && (
+          (topCol == 'platform_config' && docId == 'splash_screen' && incoming().id == docId && incoming().payload is map && incoming().version is int && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().keys().hasOnly(['id', 'payload', 'version', 'updatedByUid', 'updatedByName', 'updatedAt'])) ||
+          (topCol == 'platform_org_profiles' && docId.matches('^AX-01-[0-9]{3}$') && isValidPlatformOrgProfileOverride(incoming()) && incoming().id == docId && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time) ||
+          (topCol == 'platform_role_profiles' && docId.matches('^AX-02-[0-9]{3}$') && isValidPlatformRoleProfileOverride(incoming()) && incoming().id == docId && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time) ||
+          (topCol in ['help_settings', 'help_articles', 'help_tutorials'] && isValidId(docId) && incoming().updatedAt == request.time) ||
+          (resource != null && topCol == 'help_feedback' && isValidId(docId) && incoming().status in ['open', 'reviewed', 'resolved'] && incoming().updatedAt == request.time) ||
+          (resource == null && topCol == 'help_versions' && isValidId(docId) && incoming().editorUid == request.auth.uid && incoming().createdAt == request.time) ||
+          (
+            topCol in ['ultra_live_config', 'ultra_versions', 'ultra_backups', 'ultra_locks', 'ultra_diagnostics']
+            && isValidId(docId)
+            && incoming().id == docId
+            && incoming().keys().hasOnly([
+              'id', 'scope', 'institutionId', 'version', 'status', 'scheduledPublishAtISO', 'payload',
+              'updatedByUid', 'updatedByName', 'updatedAt', 'versionNumber', 'label', 'elementPath',
+              'actorUid', 'actorName', 'beforeSummary', 'afterSummary', 'publishStatus', 'snapshotPayload',
+              'name', 'kind', 'overallStatus', 'ownerUid', 'sizeBytes', 'editorUid', 'editorName',
+              'sectionKey', 'scopeKey', 'expiresAtISO', 'createdAt'
+            ])
+            && (
+              (topCol == 'ultra_live_config' && incoming().scope in ['global', 'institution'] && incoming().status in ['draft', 'published', 'scheduled'] && incoming().version is int && incoming().payload is map && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time) ||
+              (resource == null && topCol == 'ultra_versions' && incoming().actorUid == request.auth.uid && incoming().createdAt == request.time) ||
+              (resource == null && topCol in ['ultra_backups', 'ultra_diagnostics'] && incoming().ownerUid == request.auth.uid && incoming().payload is map && incoming().createdAt == request.time) ||
+              (topCol == 'ultra_locks' && incoming().editorUid == request.auth.uid && incoming().updatedAt == request.time)
+            )
+          )
+        ))
+      );
+    }
+
+    // Public User Directory Cards (Non-PII)
+    match /users_public/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId);
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdminRaw() || hasMem(resource.data.activeInstitutionId));
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserPublic(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role != 'Superadmin'
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdminRaw() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'activeInstitutionId', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Institutions & Multi-Tenant Subcollections
+    match /institutions/{institutionId} {
+      allow get: if isVerifiedUser() && isValidId(institutionId) && (hasMem(institutionId) || existing().ownerId == request.auth.uid || isAdminRaw());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || hasMem(resource.data.id) || isAdminRaw());
+      allow create: if isVerifiedUser()
+        && isValidId(institutionId)
+        && isValidInstitution(incoming())
+        && incoming().id == institutionId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+        && isValidId(institutionId)
+        && isValidInstitution(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdminRaw() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'rubro', 'orgProfileId', 'sectorCode', 'orgProfileTitle',
+            'primaryColor', 'secondaryColor', 'crestInitials', 'plan', 'feeStatus', 'currency',
+            'minorGuardianRequired', 'clinicalPrivacyEnabled', 'enabledServices', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(institutionId);
+
+      // Memberships
+      match /memberships/{memberId} {
+        allow get: if isVerifiedUser() && isValidId(institutionId) && isValidId(memberId) && (request.auth.uid == memberId || hasMem(institutionId) || isAdminRaw());
+        allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || hasMem(institutionId) || isAdminRaw());
+        allow create: if isVerifiedUser()
+          && isValidId(institutionId)
+          && isValidId(memberId)
+          && isValidMembership(incoming())
+          && incoming().institutionId == institutionId
+          && incoming().userId == memberId
+          && incoming().role != 'Superadmin'
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isLeadershipOrAdmin(institutionId) ||
+            (
+              memberId == request.auth.uid &&
+              (
+                (getAfter(/databases/$(database)/documents/institutions/$(institutionId)).data.ownerId == request.auth.uid) ||
+                !(incoming().role in ['Superadmin', 'Presidente', 'Administrador', 'Dueño de Gimnasio'])
+              )
+            )
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(memberId)
+          && isValidMembership(incoming())
+          && incoming().userId == existing().userId
+          && incoming().institutionId == existing().institutionId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().role != 'Superadmin'
+          && incoming().updatedAt == request.time
+          && isLeadershipOrAdmin(institutionId) && (
+            isAdminRaw() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'roleLabel', 'ax02RoleCode', 'ax02RoleTitle', 'scopeLevel',
+              'professionalLicense', 'expiresAtISO', 'minorSafeguardingCleared',
+              'sedeId', 'sedeName', 'disciplines', 'orgProfileId', 'status', 'displayName', 'updatedAt'
+            ])
+          );
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId) && isValidId(memberId);
+      }
+
+      // Live Emergency Alerts
+      match /alerts/{alertId} {
+        function isValidEmergencyAlert(data) {
+          return data.keys().hasAll(['id', 'institutionId', 'type', 'title', 'location', 'status', 'emitterUid', 'emitterName', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['id', 'institutionId', 'type', 'title', 'location', 'status', 'emitterUid', 'emitterName', 'lastResponderName', 'etaMinutes', 'responderNote', 'createdAt', 'updatedAt'])
+            && isValidId(data.id)
+            && isValidId(data.institutionId)
+            && data.type is string && data.type.size() >= 2 && data.type.size() <= 64
+            && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+            && data.location is string && data.location.size() >= 1 && data.location.size() <= 160
+            && data.status in ['active', 'en_route', 'acknowledged', 'escalated', 'resolved']
+            && isValidId(data.emitterUid)
+            && data.emitterName is string && data.emitterName.size() >= 1 && data.emitterName.size() <= 120
+            && (!('lastResponderName' in data) || (data.lastResponderName is string && data.lastResponderName.size() <= 120))
+            && (!('etaMinutes' in data) || (data.etaMinutes is int && data.etaMinutes >= 0 && data.etaMinutes <= 180))
+            && (!('responderNote' in data) || (data.responderNote is string && data.responderNote.size() <= 240))
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && isMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(alertId)
+          && isValidEmergencyAlert(incoming())
+          && incoming().institutionId == institutionId
+          && incoming().emitterUid == request.auth.uid
+          && incoming().status == 'active'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMemberOrAdmin(institutionId);
+        allow update: if isVerifiedUser()
+          && isValidId(institutionId)
+          && isValidId(alertId)
+          && isValidEmergencyAlert(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().emitterUid == existing().emitterUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdminRaw() ||
+            (
+              (hasMem(institutionId) || isOwnerRaw(institutionId)) &&
+              existing().status != 'resolved' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastResponderName', 'etaMinutes', 'responderNote', 'updatedAt'])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(institutionId) && isValidId(alertId);
+      }
+
+      // Institutional Chat Conversations (DMs, Groups, Sector Channels)
+      match /chat_conversations/{convId} {
+        allow read: if isValidId(institutionId) && isVerifiedUser() && (
+          isAdminRaw() || isOwnerRaw(institutionId) || (
+            hasMem(institutionId) && (
+              resource == null || (
+                resource.data.institutionId == institutionId && (
+                  resource.data.type == 'channel' ||
+                  request.auth.uid in resource.data.memberUids
+                )
+              )
+            )
+          )
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(convId)
+          && isValidChatConversation(incoming())
+          && incoming().id == convId
+          && incoming().institutionId == institutionId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isVerifiedUser() && (
+            isAdminRaw() || isOwnerRaw(institutionId) || (
+              hasMem(institutionId) && (
+                (incoming().type == 'direct' && request.auth.uid in incoming().memberUids) ||
+                (incoming().type in ['group', 'channel'] && isStaffOrOwner(institutionId) && request.auth.uid in incoming().adminUids)
+              )
+            )
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(convId)
+          && isValidChatConversation(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isVerifiedUser() && (
+            isAdminRaw() || isOwnerRaw(institutionId) || (
+              hasMem(institutionId) &&
+              request.auth.uid in existing().adminUids &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'avatarUrl', 'sectorTag', 'adminUids', 'memberUids', 'allowedRoles', 'onlyAdminsCanPost', 'lastMessageText', 'lastMessageAt', 'lastMessageSenderName', 'lastMessageType', 'updatedAt'])
+            ) || (
+              hasMem(institutionId) &&
+              (existing().type == 'channel' || request.auth.uid in existing().memberUids) &&
+              (!existing().onlyAdminsCanPost || request.auth.uid in existing().adminUids) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageAt', 'lastMessageSenderName', 'lastMessageType', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerifiedUser() && (isAdminRaw() || isOwnerRaw(institutionId) || (hasMem(institutionId) && request.auth.uid in existing().adminUids)) && isValidId(institutionId) && isValidId(convId);
+      }
+
+      // Institutional Chat Presence (Online/Offline, Availability, Typing Indicator)
+      match /chat_presence/{userId} {
+        function isValidChatPresence(data) {
+          return data.keys().hasAll(['uid', 'institutionId', 'displayName', 'role', 'online', 'availability', 'lastSeenAt', 'updatedAt'])
+            && data.keys().hasOnly(['uid', 'institutionId', 'displayName', 'role', 'avatarUrl', 'online', 'availability', 'lastSeenAt', 'typingInConvId', 'updatedAt'])
+            && isValidId(data.uid)
+            && isValidId(data.institutionId)
+            && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+            && data.role is string && data.role.size() >= 2 && data.role.size() <= 48
+            && (!('avatarUrl' in data) || isValidSafeUrl(data.avatarUrl))
+            && data.online is bool
+            && data.availability in ['Disponible', 'En entrenamiento', 'Ocupado', 'Solo urgencias']
+            && data.lastSeenAt is timestamp
+            && (!('typingInConvId' in data) || (data.typingInConvId is string && data.typingInConvId.size() <= 128))
+            && data.updatedAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && isInstMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isInstMemberOrAdmin(institutionId)
+          && isValidChatPresence(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().institutionId == institutionId
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(institutionId)
+          && isValidId(userId)
+          && (request.auth.uid == userId || isAdminRaw())
+          && isInstMemberOrAdmin(institutionId)
+          && isValidChatPresence(incoming())
+          && incoming().uid == existing().uid
+          && incoming().institutionId == existing().institutionId
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedUser() && (request.auth.uid == userId || isAdminRaw()) && isValidId(institutionId) && isValidId(userId);
+      }
+
+      // Institutional Chat Messages (with attachments, replies, reactions, receipts, edits, deletes)
+      match /messages/{messageId} {
+        allow read: if isValidId(institutionId) && isVerifiedUser() && (
+          isAdminRaw() || isOwnerRaw(institutionId) || (
+            hasMem(institutionId) && (
+              resource == null || (
+                resource.data.institutionId == institutionId && (
+                  resource.data.senderUid == request.auth.uid ||
+                  !('participantUids' in resource.data) ||
+                  resource.data.participantUids.size() == 0 ||
+                  request.auth.uid in resource.data.participantUids
+                )
+              )
+            )
+          )
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().id == messageId
+          && incoming().institutionId == institutionId
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isInstMemberOrAdmin(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().channelId == existing().channelId
+          && incoming().senderUid == existing().senderUid
+          && incoming().createdAt == existing().createdAt
+          && isVerifiedUser() && (
+            isAdminRaw() || isOwnerRaw(institutionId) || (
+              existing().senderUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['body', 'editedAt', 'deletedForAll', 'updatedAt'])
+            ) || (
+              hasMem(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'deliveredTo', 'readBy', 'hiddenForUids', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerifiedUser() && (isAdminRaw() || isOwnerRaw(institutionId) || existing().senderUid == request.auth.uid) && isValidId(institutionId) && isValidId(messageId);
+      }
+
+      // Operational Module Items across all 13 Areas
+      match /module_items/{itemId} {
+        function isValidModuleItem(data) {
+          return data.keys().hasAll(['id', 'institutionId', 'moduleId', 'areaId', 'title', 'status', 'createdBy', 'deleted', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['id', 'institutionId', 'moduleId', 'areaId', 'title', 'subtitle', 'category', 'status', 'metricValue', 'dateStr', 'createdBy', 'deleted', 'createdAt', 'updatedAt'])
+            && isValidId(data.id)
+            && data.moduleId is string && data.moduleId.size() <= 128
+            && data.areaId is string && data.areaId.size() <= 128
+            && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+            && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240))
+            && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+            && data.status is string && data.status.size() >= 1 && data.status.size() <= 48
+            && (!('metricValue' in data) || (data.metricValue is string && data.metricValue.size() <= 64))
+            && (!('dateStr' in data) || (data.dateStr is string && data.dateStr.size() <= 40))
+            && data.createdBy is string
+            && data.deleted is bool
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && isMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(itemId)
+          && isValidModuleItem(incoming())
+          && incoming().institutionId == institutionId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMemberOrAdmin(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(itemId)
+          && isValidModuleItem(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              (isStaffOrOwner(institutionId) || existing().createdBy == request.auth.uid) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'category', 'status', 'metricValue', 'dateStr', 'deleted', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerifiedUser() && (isAdminRaw() || isOwnerRaw(institutionId)) && isValidId(institutionId) && isValidId(itemId);
+      }
+
+      // Immutable Audit Logs
+      match /audit_logs/{logId} {
+        function isValidAuditLog(data) {
+          return data.keys().hasAll(['id', 'institutionId', 'actorUid', 'actorName', 'action', 'moduleId', 'details', 'createdAt'])
+            && data.keys().hasOnly(['id', 'institutionId', 'actorUid', 'actorName', 'action', 'moduleId', 'details', 'createdAt'])
+            && isValidId(data.id)
+            && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+            && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+            && isValidId(data.moduleId)
+            && data.details is string && data.details.size() >= 1 && data.details.size() <= 500
+            && data.createdAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && isStaffOrOwner(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming())
+          && incoming().institutionId == institutionId
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isMemberOrAdmin(institutionId);
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(institutionId) && isValidId(logId);
+      }
+
+      // Sports Planning System Records (Plans, Periodization, Sessions, Executions, Templates, Permissions, Shared Exercises)
+      match /planning_records/{recordId} {
+        allow read: if isValidId(institutionId) && isMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidPlanningRecord(incoming())
+          && incoming().institutionId == institutionId
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isStaffOrOwner(institutionId) ||
+            (incoming().recordType == 'execution' && isMember(institutionId))
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidPlanningRecord(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().recordType == existing().recordType
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isStaffOrOwner(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'categoryId', 'planId', 'payload', 'updatedAt'])
+            ) ||
+            (
+              existing().recordType == 'execution' &&
+              existing().ownerUid == request.auth.uid &&
+              isMember(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payload', 'updatedAt'])
+            )
+          );
+        allow delete: if isStaffOrOwner(institutionId) && isValidId(institutionId) && isValidId(recordId);
+      }
+
+      // Planning Multimedia Metadata & Firebase Storage References (never binary payloads)
+      match /planning_media/{mediaId} {
+        allow read: if isValidId(institutionId) && isMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(mediaId)
+          && isValidPlanningMediaAsset(incoming())
+          && incoming().institutionId == institutionId
+          && incoming().uploadedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStaffOrOwner(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(mediaId)
+          && isValidPlanningMediaAsset(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().uploadedByUid == existing().uploadedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isStaffOrOwner(institutionId) && (
+            isAdminRaw() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['description', 'folderId', 'sport', 'category', 'tags', 'relatedExerciseIds', 'relatedSessionIds', 'relatedPlanIds', 'status', 'isFavorite', 'updatedAt'])
+          );
+        allow delete: if (isStaffOrOwner(institutionId)) && isValidId(institutionId) && isValidId(mediaId);
+      }
+
+      // Exercise Library Pro: Exercises (Institutional + Personal scopes)
+      match /exercises/{exerciseId} {
+        allow get: if isValidId(institutionId) && isValidId(exerciseId) && isMemberOrAdmin(institutionId) && (existing().scope != 'personal' || existing().ownerUid == request.auth.uid || isAdminRaw());
+        allow list: if resource.data.institutionId == institutionId && isMemberOrAdmin(institutionId) && (resource.data.scope != 'personal' || resource.data.ownerUid == request.auth.uid || isAdminRaw());
+        allow create: if isValidId(institutionId)
+          && isValidId(exerciseId)
+          && isValidExerciseRecord(incoming())
+          && isCreateMeta(exerciseId, institutionId, incoming())
+          && (
+            isAdmin() ||
+            (incoming().scope == 'institutional' && isStaffOrOwner(institutionId)) ||
+            (incoming().scope == 'personal' && isMember(institutionId))
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(exerciseId)
+          && isValidExerciseRecord(incoming())
+          && isUpdateMeta(incoming(), existing())
+          && (
+            isAdmin() ||
+            (
+              existing().scope == 'institutional' &&
+              isStaffOrOwner(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'scope', 'status', 'permissions', 'payload', 'updatedAt'])
+            ) ||
+            (
+              existing().scope == 'personal' &&
+              existing().ownerUid == request.auth.uid &&
+              isMember(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'status', 'permissions', 'payload', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(institutionId) && isValidId(exerciseId) && (isAdmin() || (existing().scope == 'institutional' && isStaffOrOwner(institutionId)) || (existing().scope == 'personal' && existing().ownerUid == request.auth.uid));
+      }
+
+
+
+      // exerciseMedia and exerciseCollections are governed inside /{instSubCol}/{subDocId} below.
+
+      // Exercise User Favorites
+      match /exerciseFavorites/{favoriteId} {
+        allow read: if isVerifiedUser() && (resource == null ? hasMem(institutionId) : (resource.data.institutionId == institutionId && (resource.data.ownerUid == request.auth.uid || isAdminRaw())));
+        allow create: if isValidId(institutionId)
+          && isValidId(favoriteId)
+          && isValidExerciseRelation(incoming())
+          && isCreateMeta(favoriteId, institutionId, incoming())
+          && isMemberOrAdmin(institutionId);
+        allow update: if isVerifiedUser()
+          && isValidId(institutionId)
+          && isValidId(favoriteId)
+          && isValidExerciseRelation(incoming())
+          && isUpdateMeta(incoming(), existing())
+          && (
+            isAdminRaw() ||
+            (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'permissions', 'payload', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser() && isValidId(institutionId) && isValidId(favoriteId) && (existing().ownerUid == request.auth.uid || isAdminRaw());
+      }
+
+      // Exercise Immutable Change History
+      match /exerciseHistory/{historyId} {
+        allow read: if isValidId(institutionId) && isStaffOrOwner(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(historyId)
+          && isValidExerciseHistory(incoming())
+          && isCreateMeta(historyId, institutionId, incoming())
+          && isMemberOrAdmin(institutionId);
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(institutionId) && isValidId(historyId);
+      }
+
+      // SportPro Training Lab: Daily Workouts Master Records
+      match /dailyWorkouts/{workoutId} {
+        allow read: if isValidId(institutionId) && isMemberOrAdmin(institutionId) && (resource == null || (resource.data.institutionId == institutionId && (resource.data.scope != 'personal' || resource.data.ownerUid == request.auth.uid || isAdminRaw())));
+        allow create: if isValidId(institutionId)
+          && isValidId(workoutId)
+          && isValidWorkoutDoc(incoming())
+          && isCreateMeta(workoutId, institutionId, incoming())
+          && isStaffOrOwner(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(workoutId)
+          && isValidWorkoutDoc(incoming())
+          && isUpdateMeta(incoming(), existing())
+          && isStaffOrOwner(institutionId) && (
+            isAdminRaw() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'status', 'scope', 'version', 'payload', 'updatedAt'])
+          );
+        allow delete: if isStaffOrOwner(institutionId) && isValidId(institutionId) && isValidId(workoutId);
+      }
+
+      // Bounded Subcollections: Training Lab, Exercise Taxonomy/Relations, RRHH/Contratos, Person Submodules, Taxonomy & Stage 3/4
+      match /{instSubCol}/{subDocId} {
+        function isValidStage34SubDoc(col, data) {
+          return isValidStage34Base(data)
+            && data.keys().hasAll(['categoryId', 'title', 'status', 'privacyTier', 'clinicalRestrictionMode', 'isMinorSubject', 'guardianConsentVerified', 'coordinatorApproved', 'payload', 'history'])
+            && data.keys().hasOnly(['id', 'institutionId', 'ax03Code', 'ax04Code', 'categoryId', 'title', 'status', 'privacyTier', 'clinicalRestrictionMode', 'ownerUid', 'linkedUserId', 'guardianUids', 'isMinorSubject', 'guardianConsentVerified', 'coordinatorApproved', 'functionalRestrictionsSummary', 'payload', 'history', 'createdAt', 'updatedAt'])
+            && data.categoryId is string
+            && (
+              col == 'technical_coaching_records'
+                ? (!('ax04Code' in data) && isValidStageAxCode(data.ax03Code, '03') && data.categoryId.matches('^3\\.(10|[1-9])$'))
+                : (!('ax03Code' in data) && isValidStageAxCode(data.ax04Code, '04') && data.categoryId.matches('^4\\.(10|[1-9])$'))
+            );
+        }
+        function isValidStudioRec(d) {
+          return d.categoryId.matches('^10\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax10Code', 'leadershipApproved', 'healthReferralRequired'])
+            && isValidStageAxCode(d.ax10Code, '10')
+            && d.privacyTier in ['studio_member_shared', 'instructor_private_notes', 'equipment_hygiene_ops', 'coach_dev_scoped', 'studio_leadership_private']
+            && d.protectionLevel in ['studio_shared', 'instructor_notes', 'studio_ops_hygiene', 'instructor_dev', 'leadership_executive'];
+        }
+        function isValidPtRec(d) {
+          return d.categoryId.matches('^9\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax09Code', 'leadershipApproved', 'healthReferralRequired'])
+            && isValidStageAxCode(d.ax09Code, '09')
+            && d.privacyTier in ['trainer_client_shared', 'trainer_private_library', 'health_referral_restricted', 'coach_development_private', 'leadership_coaching_review', 'member_self_report']
+            && d.protectionLevel in ['client_coaching_shared', 'trainer_private_notes', 'health_referral_guarded', 'coach_dev_scoped', 'leadership_review'];
+        }
+        function isValidGymOps(data) {
+          return data.categoryId.matches('^8\\.(10|[1-9])$')
+            && data.keys().hasAll(['ax08Code', 'leadershipApproved'])
+            && isValidStageAxCode(data.ax08Code, '08')
+            && data.privacyTier in ['owner_executive_private', 'branch_management_team', 'staff_hr_private', 'commercial_team', 'gym_operations', 'member_shared', 'public_cleanliness_display']
+            && data.protectionLevel in ['strict_executive_finance', 'strict_hr_staff', 'commercial_crm', 'operational_gym', 'member_visible']
+            && data.leadershipApproved is bool;
+        }
+        function canReadEarlyStages(col, d) {
+          return isLeadershipOrAdmin(institutionId)
+            || (col == 'personal_training_records' && d.privacyTier == 'health_referral_restricted' && (isHealthClinicalRole(institutionId) || (isVerifiedUser() && d.ownerUid == request.auth.uid)))
+            || (!isDerivedClinicalReadOnlyRole(institutionId) && isStaffOrOwner(institutionId) && (
+              (col == 'studio_class_records' && d.privacyTier != 'studio_leadership_private')
+              || (col == 'personal_training_records' && (d.privacyTier in ['trainer_private_library', 'trainer_client_shared', 'member_self_report'] || (d.privacyTier == 'coach_development_private' && d.ownerUid == request.auth.uid)))
+              || (col == 'gym_operations_records' && ((d.privacyTier == 'staff_hr_private' && d.ownerUid == request.auth.uid) || d.privacyTier in ['branch_management_team', 'commercial_team', 'gym_operations', 'member_shared']))
+            ))
+            || (isMember(institutionId) && (
+              (col == 'studio_class_records' && (d.privacyTier == 'equipment_hygiene_ops' || (d.privacyTier == 'studio_member_shared' && isStageMinorConsentOk(d))))
+              || (col == 'personal_training_records' && ((d.privacyTier == 'coach_development_private' && d.ownerUid == request.auth.uid) || (d.privacyTier in ['trainer_client_shared', 'member_self_report'] && isStageMinorConsentOk(d))))
+              || (col == 'gym_operations_records' && (d.privacyTier == 'public_cleanliness_display' || (!isDerivedClinicalReadOnlyRole(institutionId) && d.privacyTier == 'member_shared' && isStageMinorConsentOk(d))))
+            ));
+        }
+        function isValidAcademicRec(d) {
+          return d.categoryId.matches('^11\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax11Code', 'leadershipApproved', 'orientationReferralRequired'])
+            && isValidStageAxCode(d.ax11Code, '11')
+            && d.privacyTier in ['academic_student_shared', 'teacher_pedagogical_notes', 'family_guardian_scoped', 'orientation_inclusion_restricted', 'academic_leadership_private']
+            && d.protectionLevel in ['academic_shared', 'teacher_pedagogical', 'family_scoped', 'strict_orientation_inclusion', 'leadership_executive'];
+        }
+        function isValidTrainingRec(d) {
+          return d.categoryId.matches('^12\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax12Code', 'clinicalSourceValidated'])
+            && isValidStageAxCode(d.ax12Code, '12');
+        }
+        function canReadTrainingRec(d) {
+          return (d.privacyTier == 'training_center_leadership_private' && d.ax12Code != 'AX-12-092')
+            ? isLeadershipOrAdmin(institutionId)
+            : (d.privacyTier == 'clinical_continuing_ed_restricted' && d.ax12Code == 'AX-12-086'
+                ? isHealthClinicalRole(institutionId)
+                : (isStaffOrOwner(institutionId) || (isMember(institutionId) && isStageMinorConsentOk(d) && (
+                    d.privacyTier == 'training_participant_shared'
+                    || (d.privacyTier == 'tutoring_dropout_restricted' && !(d.ax12Code in ['AX-12-045', 'AX-12-059']) && isStageSelfOrGuardian(d))
+                  ))));
+        }
+        function canWriteTrainingRec(d) {
+          return d.privacyTier == 'clinical_continuing_ed_restricted'
+            ? isHealthClinicalRole(institutionId)
+            : (((d.privacyTier == 'training_center_leadership_private' && d.ax12Code != 'AX-12-092') || d.ax12Code == 'AX-12-059')
+                ? isLeadershipOrAdmin(institutionId)
+                : (isStaffOrOwner(institutionId) || (isMember(institutionId) && d.ax12Code.matches('^AX-12-(011|025|026|028|036|056|093)$'))));
+        }
+        function isValidArtisticRec(d) {
+          return d.categoryId.matches('^13\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax13Code', 'directionApproved', 'pedagogicalSourceValidated'])
+            && isValidStageAxCode(d.ax13Code, '13');
+        }
+        function isValidAquaticRec(d) {
+          return d.categoryId.matches('^14\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax14Code', 'basinName'])
+            && isValidStageAxCode(d.ax14Code, '14')
+            && (d.ax14Code != 'AX-14-067' || d.get('aptitudeClearanceVerified', false) == true);
+        }
+        function isValidMartialDyn(d) {
+          return (
+              (d.ax15Code != 'AX-15-027' && d.get('clinicalRestrictionActive', false) != true)
+              || (d.get('externalProfessionalSource', '') is string && d.get('externalProfessionalSource', '').size() >= 3 && d.get('restrictionUntilDate', '') is string && d.get('restrictionUntilDate', '').size() >= 8)
+            )
+            && (
+              !(d.ax15Code in ['AX-15-021', 'AX-15-071'] && d.get('isMinor', false) == true)
+              || d.get('contactAuthorizedVerified', false) == true
+              || (
+                d.payload.get('contactLevelAllowed', '') is string
+                && !d.payload.get('contactLevelAllowed', '').matches('.*([Ll]igero|[Ss]parring|[Cc]ompetitivo).*')
+                && d.payload.get('authorizedContactTier', '') is string
+                && !d.payload.get('authorizedContactTier', '').matches('.*([Ll]igero|[Ss]parring|[Cc]ompetitivo).*')
+              )
+            );
+        }
+        function isValidMartialRec(d) {
+          return d.categoryId.matches('^15\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax15Code', 'tatamiZone'])
+            && isValidStageAxCode(d.ax15Code, '15')
+            && d.privacyTier in ['combat_participant_shared', 'instructor_technical_notes', 'combat_safety_clinical_guarded', 'dojo_facility_ops', 'family_minor_safeguarding', 'martial_direction_private']
+            && d.protectionLevel in ['STANDARD', 'CONFIDENTIAL', 'RESTRICTED']
+            && isValidMartialDyn(d);
+        }
+        function isValidWellnessDyn(d) {
+          return (
+              d.ax17Code != 'AX-17-007'
+              || (d.get('protocolVerified', false) == true && d.get('operatorCredentialVerified', false) == true)
+            )
+            && (
+              !(d.ax17Code in ['AX-17-005', 'AX-17-006'])
+              || d.get('protocolVerified', false) == true
+            )
+            && (
+              !(d.ax17Code in ['AX-17-012', 'AX-17-054', 'AX-17-025', 'AX-17-038', 'AX-17-075'])
+              || (d.get('declaredSource', '') is string && d.get('declaredSource', '').size() >= 3)
+            )
+            && (
+              !(d.ax17Code in ['AX-17-013', 'AX-17-076'] && d.get('isMinor', false) == true)
+              || d.get('modalityConsentVerified', false) == true
+            );
+        }
+        function isValidWellnessRec(d) {
+          return d.categoryId.matches('^17\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax17Code', 'cabinZone'])
+            && isValidStageAxCode(d.ax17Code, '17')
+            && d.privacyTier in ['wellness_participant_shared', 'therapist_session_notes', 'wellness_safety_contraindications_guarded', 'cabin_consumables_ops', 'family_minor_safeguarding', 'wellness_direction_private']
+            && d.protectionLevel in ['STANDARD', 'CONFIDENTIAL', 'RESTRICTED']
+            && isValidWellnessDyn(d);
+        }
+        function isValidCampDyn(d) {
+          return (!(d.ax20Code in ['AX-20-006', 'AX-20-066', 'AX-20-087']) || (d.get('declaredSource', '') is string && d.get('declaredSource', '').size() >= 3))
+            && (d.ax20Code != 'AX-20-072' || (!('latitude' in d.payload) && !('longitude' in d.payload) && !('gpsCoordinates' in d.payload)))
+            && (!d.get('isMinor', false) || (
+              (d.ax20Code != 'AX-20-004' || d.get('outdoorActivityConsentVerified', false) == true)
+              && (!(d.ax20Code in ['AX-20-025', 'AX-20-026', 'AX-20-030']) || d.get('pickupAuthorizedVerified', false) == true)
+              && (d.ax20Code != 'AX-20-084' || d.get('imageConsentVerified', false) == true)
+              && (d.ax20Code != 'AX-20-088' || d.get('travelCommConsentVerified', false) == true)
+            ));
+        }
+        function isValidCampRec(d) {
+          return d.categoryId.matches('^20\\.(10|[1-9])$')
+            && d.keys().hasAll(['ax20Code', 'campZone'])
+            && isValidStageAxCode(d.ax20Code, '20')
+            && d.privacyTier in ['camp_participant_shared', 'camp_leader_notes', 'camp_allergy_health_guarded', 'camp_gear_safety_ops', 'family_minor_safeguarding', 'camp_direction_private']
+            && d.protectionLevel in ['STANDARD', 'CONFIDENTIAL', 'RESTRICTED']
+            && isValidCampDyn(d);
+        }
+        function canReadLaterStages(col, d) {
+          return (col == 'martial_arts_records' && d.ax15Code == 'AX-15-077')
+            ? (isLeadershipOrAdmin(institutionId) || isHealthClinicalRole(institutionId))
+            : (col == 'wellness_recovery_records' && d.ax17Code in ['AX-17-038', 'AX-17-075'])
+            ? isStaffOrOwner(institutionId)
+            : (
+              (col in ['academic_education_records', 'artistic_academy_records'] || d.privacyTier != 'family_minor_safeguarding' || isStageMinorConsentOk(d))
+              && (
+                isLeadershipOrAdmin(institutionId)
+                || (isStaffOrOwner(institutionId) && (
+                  (col == 'academic_education_records' && (!(d.privacyTier in ['orientation_inclusion_restricted', 'academic_leadership_private']) || (d.privacyTier == 'academic_leadership_private' && d.ax11Code == 'AX-11-092') || (d.privacyTier == 'orientation_inclusion_restricted' && hasMem(institutionId) && memData(institutionId).role in ['Fisioterapeuta', 'Nutricionista', 'Profesor'])))
+                  || (col == 'artistic_academy_records' && d.privacyTier != 'artistic_direction_private')
+                  || (col == 'aquatic_center_records' && (d.privacyTier != 'aquatic_direction_private' || d.ax14Code == 'AX-14-079'))
+                  || (col == 'martial_arts_records' && (d.privacyTier != 'martial_direction_private' || d.ax15Code == 'AX-15-089'))
+                  || (col == 'wellness_recovery_records' && (d.privacyTier != 'wellness_direction_private' || d.ax17Code.matches('^AX-17-(029|039|068|092|097|098)$')))
+                  || (col == 'camp_colony_records' && (d.privacyTier != 'camp_direction_private' || d.ax20Code in ['AX-20-091', 'AX-20-094', 'AX-20-097']))
+                ))
+                || (isMember(institutionId) && (
+                  (col == 'academic_education_records' && isStageMinorConsentOk(d) && (d.privacyTier == 'academic_student_shared' || (d.privacyTier == 'family_guardian_scoped' && ((!('guardianUid' in d) || d.guardianUid == '') || isStageSelfOrGuardian(d))) || (d.privacyTier == 'orientation_inclusion_restricted' && !(d.ax11Code in ['AX-11-055', 'AX-11-056']) && (d.get('guardianUid', '') == request.auth.uid || d.get('studentUid', '') == request.auth.uid))))
+                  || (col == 'artistic_academy_records' && ((d.privacyTier == 'wardrobe_measurements_restricted' && isStageSelfOrGuardian(d)) || (!(d.privacyTier in ['jury_deliberation_private', 'wardrobe_measurements_restricted', 'artistic_direction_private']) && isStageMinorConsentOk(d) && (d.privacyTier in ['artistic_participant_shared', 'family_consent_image'] || (d.privacyTier == 'pedagogical_faculty_notes' && isStageSelfOrGuardian(d))))))
+                  || (col == 'aquatic_center_records' && d.privacyTier != 'aquatic_direction_private' && isStageMinorConsentOk(d) && ((d.privacyTier == 'pool_safety_clinical_guarded' && d.ax14Code != 'AX-14-039' && isStageSelfOrGuardian(d)) || (d.privacyTier == 'family_minor_safeguarding' && isStageSelfOrGuardian(d)) || (d.privacyTier in ['aquatic_participant_shared', 'instructor_safety_notes'])))
+                  || (col == 'martial_arts_records' && ((d.privacyTier == 'martial_direction_private' && d.ax15Code == 'AX-15-100') || (d.privacyTier != 'martial_direction_private' && isStageMinorConsentOk(d) && ((d.privacyTier in ['combat_safety_clinical_guarded', 'family_minor_safeguarding'] && isStageSelfOrGuardian(d)) || (d.privacyTier in ['combat_participant_shared', 'instructor_technical_notes']) || (d.privacyTier == 'dojo_facility_ops' && d.ax15Code == 'AX-15-064')))))
+                  || (col == 'wellness_recovery_records' && ((d.privacyTier == 'wellness_direction_private' && (d.ax17Code == 'AX-17-100' || (d.ax17Code == 'AX-17-029' && isStageSelfOrGuardian(d)))) || (d.privacyTier == 'cabin_consumables_ops' && d.ax17Code == 'AX-17-049') || (isStageMinorConsentOk(d) && (d.privacyTier == 'wellness_participant_shared' || (d.privacyTier in ['wellness_safety_contraindications_guarded', 'family_minor_safeguarding', 'therapist_session_notes'] && isStageSelfOrGuardian(d))))))
+                  || (col == 'camp_colony_records' && ((d.privacyTier == 'camp_direction_private' && d.ax20Code == 'AX-20-100') || (d.privacyTier == 'camp_gear_safety_ops' && d.ax20Code in ['AX-20-051', 'AX-20-059']) || (isStageMinorConsentOk(d) && (d.privacyTier == 'camp_participant_shared' || (d.privacyTier in ['camp_allergy_health_guarded', 'family_minor_safeguarding', 'camp_leader_notes'] && isStageSelfOrGuardian(d))))))
+                ))
+              )
+            );
+        }
+        function canStaffWriteSimpleStage(col, d) {
+          return (col == 'studio_class_records' && d.privacyTier != 'studio_leadership_private')
+            || (col == 'personal_training_records' && d.protectionLevel != 'leadership_review')
+            || (col == 'gym_operations_records' && !(d.protectionLevel == 'strict_executive_finance' || (d.protectionLevel == 'strict_hr_staff' && d.ax08Code != 'AX-08-080')))
+            || (col == 'academic_education_records' && (
+              !(d.privacyTier in ['orientation_inclusion_restricted', 'academic_leadership_private'])
+              || (d.privacyTier == 'academic_leadership_private' && d.ax11Code == 'AX-11-092')
+              || (d.privacyTier == 'orientation_inclusion_restricted' && hasMem(institutionId) && memData(institutionId).role in ['Fisioterapeuta', 'Nutricionista', 'Profesor'])
+            ))
+            || (col == 'artistic_academy_records' && d.privacyTier != 'artistic_direction_private')
+            || (col == 'aquatic_center_records' && d.privacyTier != 'aquatic_direction_private')
+            || (col == 'martial_arts_records' && d.privacyTier != 'martial_direction_private')
+            || (col == 'wellness_recovery_records' && (d.privacyTier != 'wellness_direction_private' || d.ax17Code in ['AX-17-097', 'AX-17-098']))
+            || (col == 'camp_colony_records' && (d.privacyTier != 'camp_direction_private' || d.ax20Code in ['AX-20-091', 'AX-20-094', 'AX-20-097']));
+        }
+        function canMemberWriteSimpleStage(col, d) {
+          return (col == 'studio_class_records' && d.privacyTier == 'studio_member_shared')
+            || (col == 'personal_training_records' && d.protectionLevel != 'leadership_review' && d.privacyTier == 'member_self_report')
+            || (col == 'gym_operations_records' && !(d.protectionLevel == 'strict_executive_finance' || (d.protectionLevel == 'strict_hr_staff' && d.ax08Code != 'AX-08-080')) && d.ax08Code == 'AX-08-074')
+            || (col == 'academic_education_records' && d.privacyTier == 'family_guardian_scoped')
+            || (col == 'artistic_academy_records' && !(d.privacyTier in ['artistic_direction_private', 'jury_deliberation_private', 'wardrobe_measurements_restricted']) && d.ax13Code.matches('^AX-13-(004|015|025|043|052|060)$'))
+            || (col == 'aquatic_center_records' && !(d.privacyTier in ['aquatic_direction_private', 'pool_safety_clinical_guarded']) && d.ax14Code.matches('^AX-14-(081|082|088)$'))
+            || (col == 'martial_arts_records' && !(d.privacyTier in ['martial_direction_private', 'combat_safety_clinical_guarded']) && d.ax15Code.matches('^AX-15-(07[1359]|080|099)$'))
+            || (col == 'wellness_recovery_records' && (
+              (d.privacyTier == 'wellness_safety_contraindications_guarded' && d.ax17Code in ['AX-17-012', 'AX-17-054'] && isStageSelfOrGuardian(d))
+              || (!(d.privacyTier in ['wellness_direction_private', 'wellness_safety_contraindications_guarded']) && d.ax17Code.matches('^AX-17-(01[1-3]|02[1-38]|054|076|080|089|095)$'))
+            ))
+            || (col == 'camp_colony_records' && (
+              (d.privacyTier == 'camp_allergy_health_guarded' && d.ax20Code == 'AX-20-006' && isStageSelfOrGuardian(d))
+              || (!(d.privacyTier in ['camp_direction_private', 'camp_allergy_health_guarded']) && d.ax20Code.matches('^AX-20-(00[3-8]|026|084|08[68]|090|099)$'))
+            ));
+        }
+        function canWriteStageByCol(col, d) {
+          return isLeadershipOrAdmin(institutionId)
+            || (
+              (col == 'martial_arts_records' && (d.ax15Code in ['AX-15-027', 'AX-15-077'] || d.get('clinicalRestrictionActive', false) == true))
+                ? isHealthClinicalRole(institutionId)
+                : (col == 'wellness_recovery_records' && d.ax17Code in ['AX-17-038', 'AX-17-075'])
+                ? (isHealthClinicalRole(institutionId) || (isStaffOrOwner(institutionId) && d.ax17Code == 'AX-17-038'))
+                : ((isStaffOrOwner(institutionId) && canStaffWriteSimpleStage(col, d)) || (isMember(institutionId) && canMemberWriteSimpleStage(col, d)))
+            );
+        }
+        function isValidTieredStageUpdateBase(inc, ex) {
+          return inc.categoryId == ex.categoryId
+            && inc.privacyTier == ex.privacyTier
+            && inc.protectionLevel == ex.protectionLevel
+            && inc.status is string && inc.status.size() <= 64
+            && inc.payload is map;
+        }
+        function hasStrategicPerm(k) {
+          return isMember(institutionId)
+            && get(/databases/$(database)/documents/institutions/$(institutionId)/strategic_hub/$('perm_' + request.auth.uid)).data.payload[k] == true;
+        }
+        function isValidHubPayload(d) {
+          return d.title is string && d.title.size() <= 240
+            && d.status is string && d.status.size() <= 64
+            && d.isLocked is bool
+            && d.payload is map && d.payload.keys().size() <= 45;
+        }
+        function isValidStrategicFields(d) {
+          return d.workspaceId is string && d.workspaceId.size() <= 128 && isValidHubPayload(d);
+        }
+        allow read: if isValidId(institutionId) && (
+          resource == null
+            ? (isVerifiedUser() && (hasMem(institutionId) || isAdminRaw()))
+            : (
+                resource.data.institutionId == institutionId && (
+                  isAdminRaw() ||
+                  (instSubCol in [
+                    'workoutBlocks', 'workoutExercises', 'workoutGroups',
+                    'workoutParticipants', 'workoutMaterials', 'workoutTimers', 'workoutDiagrams',
+                    'exerciseCategories', 'exerciseTags', 'exerciseVariants', 'exerciseProgressions',
+                    'sports', 'disciplineCategories', 'trainingAreas', 'facilities_pro', 'dynamic_module_records', 'workoutMedia', 'exerciseMedia', 'exerciseCollections', 'convocatorias'
+                  ] && isMemberOrAdmin(institutionId)) ||
+                  (instSubCol == 'workoutExecution' && (isStaffOrOwner(institutionId) || (isMember(institutionId) && resource.data.ownerUid == request.auth.uid))) ||
+                  (instSubCol == 'workoutTemplates' && isMemberOrAdmin(institutionId) && (resource.data.scope != 'personal' || resource.data.ownerUid == request.auth.uid)) ||
+                  (instSubCol in ['hr_records', 'contract_records', 'institutional_admin'] && isLeadershipOrAdmin(institutionId)) ||
+                  (instSubCol in ['scouting_records', 'clearance_records', 'enrollment_records', 'bulk_import_equivalences', 'bulk_import_history'] && isStaffOrOwner(institutionId)) ||
+                  (isMember(institutionId) && (
+                    (instSubCol == 'clearance_records' && resource.data.linkedUserId == request.auth.uid) ||
+                    (instSubCol == 'enrollment_records' && resource.data.recordType == 'plan') ||
+                    (instSubCol == 'physical_conditioning_records' && resource.data.ax04Code == 'AX-04-092' && (request.auth.uid in resource.data.guardianUids || resource.data.linkedUserId == request.auth.uid))
+                  )) ||
+                  ((instSubCol in ['technical_coaching_records', 'physical_conditioning_records']) && canReadTieredStageRecord(institutionId, resource.data)) ||
+                  (instSubCol in ['studio_class_records', 'personal_training_records', 'gym_operations_records'] && canReadEarlyStages(instSubCol, resource.data)) ||
+                  (
+                    !isDerivedClinicalReadOnlyRole(institutionId) && (
+                      (instSubCol == 'strategic_hub' && (isStaffOrOwner(institutionId) || hasStrategicPerm('canView'))) ||
+                      (instSubCol == 'training_academy_records' && canReadTrainingRec(resource.data)) ||
+                      (instSubCol in ['academic_education_records', 'artistic_academy_records', 'aquatic_center_records', 'martial_arts_records', 'wellness_recovery_records', 'camp_colony_records'] && canReadLaterStages(instSubCol, resource.data))
+                    )
+                  )
+                )
+              )
+        );
+        allow create: if isValidId(institutionId) && isValidId(subDocId) && (
+          (
+            isCreateMeta(subDocId, institutionId, incoming())
+            && (
+              (
+                isStaffOrOwner(institutionId) && (
+                  (instSubCol in [
+                    'workoutBlocks', 'workoutExercises', 'workoutGroups',
+                    'workoutParticipants', 'workoutMaterials', 'workoutTimers', 'workoutDiagrams', 'workoutTemplates'
+                  ] && isValidWorkoutComponent(incoming())) ||
+                  (instSubCol == 'workoutMedia' && isValidWorkoutMedia(incoming())) ||
+                  (instSubCol == 'exerciseMedia' && isValidExerciseMediaMeta(incoming())) ||
+                  (instSubCol in ['exerciseCategories', 'exerciseTags'] && isValidExerciseTaxonomy(incoming())) ||
+                  (instSubCol in ['exerciseVariants', 'exerciseProgressions'] && isValidExerciseRelation(incoming())) ||
+                  (instSubCol == 'sports' && isValidSportDisciplineDoc(incoming())) ||
+                  (instSubCol == 'disciplineCategories' && isValidDisciplineCategoryDoc(incoming())) ||
+                  (instSubCol == 'trainingAreas' && isValidTrainingAreaDoc(incoming())) ||
+                  (instSubCol == 'facilities_pro' && incoming().recordKind in ['facility', 'asset', 'reservation', 'maintenance', 'layout']) ||
+                  (instSubCol == 'convocatorias' && incoming().players is list && incoming().memberRsvps is map) ||
+                  (instSubCol in ['scouting_records', 'clearance_records', 'enrollment_records', 'bulk_import_equivalences', 'bulk_import_history'] && isValidPersonSubmoduleCreate(institutionId, subDocId, incoming()))
+                )
+              ) ||
+              (isMemberOrAdmin(institutionId) && (
+                (instSubCol == 'facilities_pro' && incoming().recordKind == 'reservation') ||
+                (instSubCol == 'workoutExecution' && isValidWorkoutComponent(incoming())) ||
+                (instSubCol == 'exerciseCollections' && isValidExerciseRelation(incoming())) ||
+                (instSubCol == 'dynamic_module_records' && incoming().keys().hasOnly(['id', 'institutionId', 'moduleId', 'category', 'subcategory', 'ownerUid', 'ownerName', 'data', 'createdAt', 'updatedAt']) && incoming().moduleId is string && incoming().data is map)
+              )) ||
+              (
+                !isDerivedClinicalReadOnlyRole(institutionId) && (
+                  (instSubCol == 'strategic_hub' && incoming().keys().hasOnly(['id', 'institutionId', 'workspaceId', 'docKind', 'toolId', 'title', 'status', 'isLocked', 'payload', 'ownerUid', 'createdAt', 'updatedAt']) && incoming().docKind in ['workspace', 'tool_item', 'objective', 'project', 'task', 'kpi', 'impact', 'ai_brief', 'scenario', 'permission'] && isValidStrategicFields(incoming()) && (incoming().docKind == 'permission' ? isLeadershipOrAdmin(institutionId) : (incoming().isLocked == false && !(incoming().status in ['Aprobado', 'Cerrado']) && (isStaffOrOwner(institutionId) || hasStrategicPerm('canEdit'))))) ||
+                  (instSubCol in ['studio_class_records', 'personal_training_records', 'gym_operations_records', 'academic_education_records', 'training_academy_records', 'artistic_academy_records', 'aquatic_center_records', 'martial_arts_records', 'wellness_recovery_records', 'camp_colony_records']
+                && isValidTieredStageCommon(incoming(), '^(8|9|10|11|12|13|14|15|17|20)\\.(10|[1-9])$')
+                && (instSubCol == 'gym_operations_records' ? (!incoming().isMinor || incoming().guardianConsentVerified == true) : isStageMinorConsentOk(incoming()))
+                && (instSubCol in ['personal_training_records', 'gym_operations_records'] ? isOptHttpsUrl(incoming(), 'photoReferenceUrl') : isOptHttpsUrl(incoming(), 'mediaUrl'))
+                && (
+                  (instSubCol == 'training_academy_records' && isValidTrainingRec(incoming()) && canWriteTrainingRec(incoming())) ||
+                  (
+                    (
+                      (instSubCol == 'studio_class_records' && isValidStudioRec(incoming())) ||
+                      (instSubCol == 'personal_training_records' && isValidPtRec(incoming())) ||
+                      (instSubCol == 'gym_operations_records' && isValidGymOps(incoming())) ||
+                      (instSubCol == 'academic_education_records' && isValidAcademicRec(incoming())) ||
+                      (instSubCol == 'artistic_academy_records' && isValidArtisticRec(incoming())) ||
+                      (instSubCol == 'aquatic_center_records' && isValidAquaticRec(incoming())) ||
+                      (instSubCol == 'martial_arts_records' && isValidMartialRec(incoming())) ||
+                      (instSubCol == 'wellness_recovery_records' && isValidWellnessRec(incoming())) ||
+                      (instSubCol == 'camp_colony_records' && isValidCampRec(incoming()))
+                    ) && canWriteStageByCol(instSubCol, incoming())
+                  )
+                ))
+              )) ||
+              (
+                instSubCol in ['technical_coaching_records', 'physical_conditioning_records'] &&
+                isValidStage34SubDoc(instSubCol, incoming()) &&
+                (instSubCol == 'technical_coaching_records'
+                  ? (!(incoming().ax03Code == 'AX-03-052' && incoming().coordinatorApproved == true) || (!incoming().isMinorSubject || incoming().guardianConsentVerified == true))
+                  : (!(incoming().ax04Code in ['AX-04-092', 'AX-04-098'] && incoming().coordinatorApproved == true) || (!incoming().isMinorSubject || incoming().guardianConsentVerified == true))) &&
+                canCreateTieredStageRecord(institutionId, incoming())
+              ) ||
+              (
+                instSubCol == 'institutional_admin'
+                && isLeadershipOrAdmin(institutionId)
+                && incoming().keys().hasOnly(['id', 'institutionId', 'recordKind', 'title', 'status', 'isLocked', 'payload', 'ownerUid', 'createdAt', 'updatedAt'])
+                && incoming().recordKind is string && incoming().recordKind.size() <= 40
+                && isValidHubPayload(incoming())
+              )
+            )
+          ) ||
+          (isLeadershipOrAdmin(institutionId) && instSubCol in ['hr_records', 'contract_records'] && isValidPersonSubmoduleCreate(institutionId, subDocId, incoming()))
+        );
+        allow update: if isValidId(institutionId) && isValidId(subDocId) && (
+          (
+            isUpdateMeta(incoming(), existing())
+            && (
+              (
+                isStaffOrOwner(institutionId) && (
+                  (instSubCol == 'sports' && isValidSportDisciplineDoc(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'status', 'payload', 'updatedAt'])) ||
+                  (instSubCol == 'disciplineCategories' && isValidDisciplineCategoryDoc(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['sportId', 'name', 'code', 'archiveStatus', 'payload', 'updatedAt'])) ||
+                  (instSubCol == 'trainingAreas' && isValidTrainingAreaDoc(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'payload', 'updatedAt'])) ||
+                  (instSubCol.matches('^workout(Blocks|Exercises|Groups|Participants|Materials|Timers|Diagrams)$') && isValidWorkoutComponent(incoming()) && (isAdminRaw() || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scope', 'payload', 'updatedAt']))) ||
+                  (instSubCol in ['exerciseCategories', 'exerciseTags'] && isValidExerciseTaxonomy(incoming()) && (isAdminRaw() || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'description', 'status', 'permissions', 'updatedAt']))) ||
+                  (instSubCol in ['exerciseVariants', 'exerciseProgressions'] && isValidExerciseRelation(incoming()) && (isAdminRaw() || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'permissions', 'payload', 'updatedAt']))) ||
+                  (instSubCol == 'workoutMedia' && isValidWorkoutMedia(incoming()) && (isAdminRaw() || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'targetScope', 'targetId', 'updatedAt']))) ||
+                  (instSubCol == 'exerciseMedia' && isValidExerciseMediaMeta(incoming()) && (isAdminRaw() || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'relatedExerciseIds', 'status', 'permissions', 'updatedAt']))) ||
+                  (instSubCol == 'workoutTemplates' && isValidWorkoutComponent(incoming()) && (isAdminRaw() || ((existing().scope == 'institutional' || existing().ownerUid == request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scope', 'payload', 'updatedAt'])))) ||
+                  (instSubCol == 'facilities_pro' && incoming().recordKind == existing().recordKind) ||
+                  (instSubCol == 'convocatorias' && incoming().players is list && incoming().memberRsvps is map)
+                )
+              ) ||
+              (instSubCol == 'exerciseCollections' && isValidExerciseRelation(incoming()) && (isStaffOrOwner(institutionId) || (isVerifiedUser() && existing().ownerUid == request.auth.uid)) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'permissions', 'payload', 'updatedAt'])) ||
+              (instSubCol == 'workoutExecution' && isValidWorkoutComponent(incoming()) && (isAdmin() || ((isStaffOrOwner(institutionId) || (isMember(institutionId) && existing().ownerUid == request.auth.uid)) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scope', 'payload', 'updatedAt'])))) ||
+              (instSubCol == 'facilities_pro' && existing().recordKind == 'reservation' && incoming().recordKind == 'reservation' && existing().ownerUid == request.auth.uid && isVerifiedUser()) ||
+              (instSubCol == 'convocatorias' && isMember(institutionId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberRsvps', 'updatedAt']) && incoming().memberRsvps.diff(existing().memberRsvps).affectedKeys().hasOnly([request.auth.uid]) && incoming().memberRsvps[request.auth.uid].uid == request.auth.uid) ||
+              (instSubCol == 'dynamic_module_records' && incoming().keys().hasOnly(['id', 'institutionId', 'moduleId', 'category', 'subcategory', 'ownerUid', 'ownerName', 'data', 'createdAt', 'updatedAt']) && incoming().moduleId == existing().moduleId && incoming().data is map && (isLeadershipOrAdmin(institutionId) || (isVerifiedUser() && existing().ownerUid == request.auth.uid))) ||
+              (
+                instSubCol in ['technical_coaching_records', 'physical_conditioning_records'] &&
+                isValidStage34SubDoc(instSubCol, incoming()) &&
+                (instSubCol == 'technical_coaching_records'
+                  ? (incoming().ax03Code == existing().ax03Code && (!(incoming().ax03Code == 'AX-03-052' && incoming().coordinatorApproved == true) || (!incoming().isMinorSubject || incoming().guardianConsentVerified == true)))
+                  : (incoming().ax04Code == existing().ax04Code && (!(incoming().ax04Code in ['AX-04-092', 'AX-04-098'] && incoming().coordinatorApproved == true) || (!incoming().isMinorSubject || incoming().guardianConsentVerified == true)))) &&
+                canUpdateTieredStageRecord(institutionId, incoming(), existing())
+              ) ||
+              (
+                !isDerivedClinicalReadOnlyRole(institutionId) && (
+                  (instSubCol == 'strategic_hub' && isValidStrategicFields(incoming()) && incoming().docKind == existing().docKind && incoming().diff(existing()).affectedKeys().hasOnly(['toolId', 'title', 'status', 'isLocked', 'payload', 'updatedAt']) && (isLeadershipOrAdmin(institutionId) || (existing().docKind != 'permission' && existing().isLocked == false && existing().status != 'Cerrado' && ((isStaffOrOwner(institutionId) && !(incoming().status in ['Aprobado', 'Cerrado']) && incoming().isLocked == false) || hasStrategicPerm((incoming().status in ['Aprobado', 'Cerrado'] || incoming().isLocked == true) ? 'canApprove' : 'canEdit'))))) ||
+                  (instSubCol in ['studio_class_records', 'personal_training_records', 'gym_operations_records', 'academic_education_records', 'training_academy_records', 'artistic_academy_records', 'aquatic_center_records', 'martial_arts_records', 'wellness_recovery_records', 'camp_colony_records']
+                && isValidTieredStageUpdateBase(incoming(), existing())
+                && (existing().isLocked == true
+                  ? isStageLockedAmend(institutionId, incoming(), existing())
+                  : (
+                    (instSubCol == 'gym_operations_records' ? (!incoming().isMinor || incoming().guardianConsentVerified == true) : isStageMinorConsentOk(incoming()))
+                    && (instSubCol in ['personal_training_records', 'gym_operations_records'] ? isOptHttpsUrl(incoming(), 'photoReferenceUrl') : isOptHttpsUrl(incoming(), 'mediaUrl'))
+                    && (
+                      (instSubCol == 'training_academy_records' && incoming().ax12Code == existing().ax12Code && canWriteTrainingRec(incoming())) ||
+                      (
+                        (
+                          (instSubCol == 'studio_class_records' && incoming().ax10Code == existing().ax10Code) ||
+                          (instSubCol == 'personal_training_records' && incoming().ax09Code == existing().ax09Code) ||
+                          (instSubCol == 'gym_operations_records' && incoming().ax08Code == existing().ax08Code) ||
+                          (instSubCol == 'academic_education_records' && incoming().ax11Code == existing().ax11Code) ||
+                          (instSubCol == 'artistic_academy_records' && incoming().ax13Code == existing().ax13Code) ||
+                          (instSubCol == 'aquatic_center_records' && incoming().ax14Code == existing().ax14Code && (incoming().ax14Code != 'AX-14-067' || incoming().get('aptitudeClearanceVerified', false) == true)) ||
+                          (instSubCol == 'martial_arts_records' && incoming().ax15Code == existing().ax15Code && isValidMartialDyn(incoming())) ||
+                          (instSubCol == 'wellness_recovery_records' && incoming().ax17Code == existing().ax17Code && isValidWellnessDyn(incoming())) ||
+                          (instSubCol == 'camp_colony_records' && incoming().ax20Code == existing().ax20Code && isValidCampDyn(incoming()))
+                        ) && canWriteStageByCol(instSubCol, incoming())
+                      )
+                    )
+                  )
+                ))
+              )) ||
+              (instSubCol == 'institutional_admin' && isLeadershipOrAdmin(institutionId) && isValidHubPayload(incoming()) && incoming().recordKind == existing().recordKind && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'isLocked', 'payload', 'updatedAt']))
+            )
+          ) ||
+          (instSubCol in ['hr_records', 'contract_records', 'scouting_records', 'clearance_records', 'enrollment_records', 'bulk_import_equivalences']
+            && isValidPersonSubmoduleUpdate(institutionId, subDocId, incoming(), existing())
+            && canMutatePersonSubmoduleFields(incoming(), existing())
+            && (instSubCol in ['hr_records', 'contract_records'] ? isLeadershipOrAdmin(institutionId) : isStaffOrOwner(institutionId)))
+        );
+        allow delete: if isValidId(institutionId) && isValidId(subDocId) && (
+          isAdmin() ||
+          (isLeadershipOrAdmin(institutionId) && instSubCol in ['hr_records', 'contract_records', 'clearance_records', 'enrollment_records', 'technical_coaching_records', 'physical_conditioning_records', 'facilities_pro', 'dynamic_module_records', 'convocatorias', 'institutional_admin']) ||
+          (isStaffOrOwner(institutionId) && (
+            instSubCol.matches('^workout(Blocks|Exercises|Groups|Participants|Materials|Timers|Diagrams)$') ||
+            instSubCol in [
+              'exerciseCategories', 'exerciseTags', 'exerciseVariants', 'exerciseProgressions',
+              'scouting_records', 'sports', 'disciplineCategories', 'trainingAreas', 'workoutMedia', 'exerciseMedia', 'exerciseCollections', 'workoutExecution', 'bulk_import_equivalences'
+            ] ||
+            (instSubCol == 'workoutTemplates' && existing().scope == 'institutional') ||
+            (instSubCol in ['technical_coaching_records', 'physical_conditioning_records', 'convocatorias'] && existing().ownerUid == request.auth.uid)
+          )) ||
+          (!isDerivedClinicalReadOnlyRole(institutionId) && existing().isLocked == false && (
+            (instSubCol in ['studio_class_records', 'personal_training_records', 'gym_operations_records', 'academic_education_records', 'training_academy_records', 'artistic_academy_records', 'aquatic_center_records', 'martial_arts_records', 'wellness_recovery_records', 'camp_colony_records'] && (isLeadershipOrAdmin(institutionId) || existing().ownerUid == request.auth.uid)) ||
+            (instSubCol == 'strategic_hub' && existing().status != 'Cerrado' && (isLeadershipOrAdmin(institutionId) || (existing().docKind != 'permission' && hasStrategicPerm('canDelete'))))
+          )) ||
+          (isVerifiedUser() && existing().ownerUid == request.auth.uid && (instSubCol in ['dynamic_module_records', 'workoutTemplates', 'exerciseCollections'] || (instSubCol == 'facilities_pro' && existing().recordKind == 'reservation')))
+        );
+      }
+
+      // workoutMedia, workoutTemplates, and workoutExecution are governed inside /{instSubCol}/{subDocId} above.
+
+      // Training Lab: Immutable Workout Change & Version History
+      match /workoutHistory/{historyId} {
+        allow read: if isValidId(institutionId) && isStaffOrOwner(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(historyId)
+          && isValidWorkoutHistory(incoming())
+          && incoming().id == historyId
+          && incoming().institutionId == institutionId
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isStaffOrOwner(institutionId);
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(institutionId);
+      }
+
+
+
+      // sports, disciplineCategories & trainingAreas are governed inside /{instSubCol}/{subDocId} above.
+
+      // Facebook-Style Institutional Social Feed (Noticias Internas)
+      match /feed_posts/{postId} {
+        allow read: if isValidId(institutionId) && isInstMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(postId)
+          && isValidFeedPost(incoming())
+          && incoming().id == postId
+          && incoming().institutionId == institutionId
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isStaffOrOwner(institutionId) ||
+            (isInstMemberOrAdmin(institutionId) && !incoming().pinned && incoming().urgency != 'Urgente' && incoming().postType != 'comunicado')
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(institutionId)
+          && isValidId(postId)
+          && isValidFeedPost(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdminRaw() || isOwnerRaw(institutionId) || (
+              isStaffOrOwner(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'body', 'postType', 'audienceSegment', 'urgency', 'backgroundStyle',
+                'media', 'poll', 'eventMeta', 'feelingOrTag', 'pinned', 'requiresReadAck',
+                'reactions', 'comments', 'readAckUids', 'sharesCount', 'editedAt', 'updatedAt'
+              ])
+            ) || (
+              existing().authorUid == request.auth.uid &&
+              hasMem(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'body', 'backgroundStyle', 'media', 'feelingOrTag', 'editedAt', 'updatedAt'
+              ])
+            ) || (
+              hasMem(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'reactions', 'comments', 'poll', 'eventMeta', 'readAckUids', 'sharesCount', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(institutionId) && isValidId(postId) && (
+          isStaffOrOwner(institutionId) || (isVerifiedUser() && existing().authorUid == request.auth.uid)
+        );
+      }
+
+      // Ephemeral 24h Institutional Stories (Noticias Internas)
+      match /feed_stories/{storyId} {
+        allow read: if isValidId(institutionId) && isInstMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(storyId)
+          && isValidFeedStory(incoming())
+          && incoming().id == storyId
+          && incoming().institutionId == institutionId
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isInstMemberOrAdmin(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(storyId)
+          && isValidFeedStory(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isStaffOrOwner(institutionId) || (
+              isMember(institutionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['viewedByUids', 'reactedByUids', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(institutionId) && isValidId(storyId) && (
+          isStaffOrOwner(institutionId) || (isVerifiedUser() && existing().authorUid == request.auth.uid)
+        );
+      }
+
+      // Unified Central Person Registry (Directory-Safe Fields Only — NO Minor PII)
+      match /persons/{personId} {
+        allow read: if isValidId(institutionId) && isInstMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(personId)
+          && isValidPersonCentral(incoming())
+          && isCreateMeta(personId, institutionId, incoming())
+          && isStaffOrOwner(institutionId);
+        allow update: if isVerifiedUser()
+          && isValidId(institutionId)
+          && isValidId(personId)
+          && isValidPersonCentral(incoming())
+          && isUpdateMeta(incoming(), existing())
+          && isStaffOrOwner(institutionId) && (
+            isAdminRaw() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'linkedUserId', 'dedupeHash', 'fullName', 'profileKind', 'roleTag',
+              'ax02RoleCode', 'ax02RoleTitle', 'professionalLicense', 'expiresAtISO', 'sedeName',
+              'primaryDiscipline', 'disciplineIds', 'categoryId', 'categoryName',
+              'groupNames', 'squadRole', 'jerseyNumber', 'positionOrSpecialty', 'status',
+              'isMinor', 'minorProtectionLevel', 'availabilityPct', 'attendancePct',
+              'medicalBadge', 'feeStatus', 'passportScore', 'smartQrCode', 'guardianUids',
+              'avatarUrl', 'updatedAtISO', 'updatedAt'
+            ])
+          );
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+
+        // Protected PII, Minor Legal/Medical Details & Private Document Metadata
+        match /private/{docId} {
+          allow read: if isValidId(institutionId) && isValidId(personId) && (
+            resource == null
+              ? (isVerifiedUser() && hasMem(institutionId))
+              : (
+                  resource.data.institutionId == institutionId
+                  && resource.data.personId == personId
+                  && (
+                    isStaffOrOwner(institutionId) ||
+                    isDerivedClinicalReadOnlyRole(institutionId) ||
+                    (
+                      isMember(institutionId) && (
+                        resource.data.linkedUserId == request.auth.uid ||
+                        request.auth.uid in resource.data.guardianUids
+                      )
+                    )
+                  )
+                )
+          );
+          allow create: if isValidId(institutionId)
+            && isValidId(personId)
+            && isValidId(docId)
+            && isValidPersonPrivateDossier(incoming())
+            && isCreateMeta(docId, institutionId, incoming())
+            && incoming().personId == personId
+            && isStaffOrOwner(institutionId) && (isAdminRaw() || !isDerivedClinicalReadOnlyRole(institutionId));
+          allow update: if isValidId(institutionId)
+            && isValidId(personId)
+            && isValidId(docId)
+            && isValidPersonPrivateDossier(incoming())
+            && isUpdateMeta(incoming(), existing())
+            && incoming().personId == existing().personId
+            && (
+              (
+                isStaffOrOwner(institutionId) && (
+                  isAdminRaw() || (
+                    !isDerivedClinicalReadOnlyRole(institutionId) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'linkedUserId', 'isMinor', 'dni', 'birthDateISO', 'phone', 'email',
+                      'address', 'bloodType', 'medicalInsurance', 'allergies', 'medicalNotes',
+                      'medicalExpiryISO', 'guardianName', 'guardianDni', 'guardianPhone',
+                      'guardianEmail', 'guardianRelation', 'guardianUids', 'emergencyPhone',
+                      'documents', 'notes', 'updatedAtISO', 'updatedAt'
+                    ])
+                  )
+                )
+              ) ||
+              (
+                isMember(institutionId) &&
+                request.auth.uid in existing().guardianUids &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'guardianPhone', 'guardianEmail', 'emergencyPhone', 'allergies', 'documents', 'updatedAt'
+                ])
+              ) ||
+              (
+                isMember(institutionId) &&
+                existing().linkedUserId == request.auth.uid &&
+                !existing().isMinor &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'phone', 'email', 'address', 'emergencyPhone', 'updatedAt'
+                ])
+              )
+            );
+          allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+        }
+      }
+
+      // Role-Based Invitations
+      match /person_invitations/{inviteId} {
+        allow get: if isValidId(institutionId) && isValidId(inviteId) && (
+          isStaffOrOwner(institutionId) || (isMember(institutionId) && (existing().acceptedByUid == request.auth.uid || existing().status == 'pending'))
+        );
+        allow list: if resource.data.institutionId == institutionId && (
+          isStaffOrOwner(institutionId) || (isMember(institutionId) && resource.data.acceptedByUid == request.auth.uid)
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(inviteId)
+          && isValidPersonInvitation(incoming())
+          && incoming().id == inviteId
+          && incoming().institutionId == institutionId
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStaffOrOwner(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(inviteId)
+          && isValidPersonInvitation(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isStaffOrOwner(institutionId) && (
+                isAdminRaw() ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'inviteeName', 'email', 'targetRole', 'ax02RoleCode', 'ax02RoleTitle',
+                  'profileKind', 'discipline', 'categoryName', 'personId', 'status',
+                  'expiresAtISO', 'acceptedByUid', 'note', 'updatedAtISO', 'updatedAt'
+                ])
+              )
+            ) ||
+            (
+              isMember(institutionId) &&
+              existing().status == 'pending' &&
+              incoming().status == 'accepted' &&
+              incoming().acceptedByUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+            )
+          );
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+      }
+
+      // Join & Approval Requests (Aprobación de Usuarios)
+      match /join_requests/{requestId} {
+        allow read: if isValidId(institutionId) && (
+          resource == null
+            ? (isVerifiedUser() && (hasMem(institutionId) || isAdminRaw()))
+            : (resource.data.institutionId == institutionId && (isStaffOrOwner(institutionId) || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid)))
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(requestId)
+          && isValidJoinRequest(incoming())
+          && incoming().id == requestId
+          && incoming().institutionId == institutionId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isStaffOrOwner(institutionId) ||
+            (isVerifiedUser() && incoming().applicantUid == request.auth.uid && incoming().status == 'Pendiente')
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(requestId)
+          && isValidJoinRequest(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().applicantUid == existing().applicantUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isStaffOrOwner(institutionId) && (
+            isAdminRaw() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'matchedPersonId', 'reviewedByUid', 'requestedRole',
+              'ax02RoleCode', 'ax02RoleTitle', 'professionalLicense', 'expiresAtISO',
+              'sedeName', 'categoryName', 'note', 'updatedAtISO', 'updatedAt'
+            ])
+          );
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+      }
+
+      // Portal de Familias: Registered Parent / Guardian Links
+      match /family_links/{familyId} {
+        allow read: if isValidId(institutionId) && (
+          resource == null
+            ? (isVerifiedUser() && hasMem(institutionId))
+            : (resource.data.institutionId == institutionId && (isStaffOrOwner(institutionId) || (isMember(institutionId) && resource.data.guardianUid == request.auth.uid)))
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(familyId)
+          && isValidFamilyLink(incoming())
+          && incoming().id == familyId
+          && incoming().institutionId == institutionId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (isStaffOrOwner(institutionId) && (isAdminRaw() || incoming().ownerUid == request.auth.uid)) ||
+            (isMember(institutionId) && incoming().guardianUid == request.auth.uid && incoming().ownerUid == request.auth.uid && incoming().dependentPersonIds.size() == 0)
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(familyId)
+          && isValidFamilyLink(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isStaffOrOwner(institutionId) && (
+                isAdminRaw() ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'guardianUid', 'familyTitle', 'guardianName', 'guardianDni', 'guardianPhone',
+                  'guardianEmail', 'relation', 'dependentPersonIds', 'dependentsSummary',
+                  'pickupContacts', 'status', 'updatedAt'
+                ])
+              )
+            ) ||
+            (
+              isMember(institutionId) &&
+              existing().guardianUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['guardianPhone', 'guardianEmail', 'pickupContacts', 'updatedAt'])
+            )
+          );
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+      }
+
+      // Portal de Familias: Signed Digital Minor Authorizations
+      match /family_authorizations/{authId} {
+        allow read: if isValidId(institutionId) && (
+          resource == null
+            ? (isVerifiedUser() && hasMem(institutionId))
+            : (resource.data.institutionId == institutionId && (isStaffOrOwner(institutionId) || (isMember(institutionId) && resource.data.guardianUid == request.auth.uid)))
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(authId)
+          && isValidFamilyAuthorization(incoming())
+          && isCreateMeta(authId, institutionId, incoming())
+          && (
+            isStaffOrOwner(institutionId) ||
+            (isMember(institutionId) && incoming().guardianUid == request.auth.uid && incoming().status == 'Pendiente')
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(authId)
+          && isValidFamilyAuthorization(incoming())
+          && isUpdateMeta(incoming(), existing())
+          && (
+            (
+              isStaffOrOwner(institutionId) && (
+                isAdminRaw() ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'guardianUid', 'title', 'category', 'eventDateISO', 'location', 'description',
+                  'status', 'signedByUid', 'signedByName', 'signedAtISO', 'signatureRef',
+                  'observationNote', 'updatedAt'
+                ])
+              )
+            ) ||
+            (
+              isMember(institutionId) &&
+              existing().guardianUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'signedByUid', 'signedByName', 'signedAtISO', 'signatureRef',
+                'observationNote', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+      }
+
+
+
+      // scouting_records, clearance_records & enrollment_records are governed inside /{instSubCol}/{subDocId} above.
+
+      // Multi-branch / Sedes / Consultorios / Campus
+      match /branches/{branchId} {
+        function isValidInstitutionBranch(data) {
+          return data.keys().hasAll(['id', 'institutionId', 'ownerUid', 'name', 'code', 'active', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['id', 'institutionId', 'ownerUid', 'name', 'code', 'address', 'city', 'modality', 'isPrimary', 'active', 'createdAt', 'updatedAt'])
+            && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+            && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+            && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+            && (!('city' in data) || (data.city is string && data.city.size() <= 100))
+            && (!('modality' in data) || data.modality in ['Presencial', 'Híbrida', 'Virtual', 'Domicilio'])
+            && (!('isPrimary' in data) || data.isPrimary is bool)
+            && data.active is bool
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && isInstMemberOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isVerifiedUser()
+          && isValidId(institutionId)
+          && isValidId(branchId)
+          && isValidInstitutionBranch(incoming())
+          && isCreateMeta(branchId, institutionId, incoming())
+          && (
+            isLeadershipOrAdmin(institutionId) ||
+            getAfter(/databases/$(database)/documents/institutions/$(institutionId)).data.ownerId == request.auth.uid
+          );
+        allow update: if isValidId(institutionId)
+          && isValidId(branchId)
+          && isValidInstitutionBranch(incoming())
+          && isUpdateMeta(incoming(), existing())
+          && isLeadershipOrAdmin(institutionId);
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+      }
+
+      // Idempotent Bulk Onboarding Execution Ledger (Leadership / Admin Only)
+      match /onboarding_batches/{batchId} {
+        function isValidOnboardingBatch(data) {
+          return data.keys().hasAll(['id', 'institutionId', 'orgProfileId', 'idempotencyKey', 'actorUid', 'actorName', 'totalRows', 'createdCount', 'updatedCount', 'errorCount', 'status', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['id', 'institutionId', 'orgProfileId', 'idempotencyKey', 'actorUid', 'actorName', 'totalRows', 'createdCount', 'updatedCount', 'errorCount', 'status', 'createdAt', 'updatedAt'])
+            && data.orgProfileId is string && data.orgProfileId.matches('^AX-01-[0-9]{3}$')
+            && data.idempotencyKey is string && data.idempotencyKey.size() >= 6 && data.idempotencyKey.size() <= 64
+            && isValidId(data.actorUid)
+            && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+            && data.totalRows is int && data.totalRows >= 0 && data.totalRows <= 10000
+            && data.createdCount is int && data.createdCount >= 0 && data.createdCount <= 10000
+            && data.updatedCount is int && data.updatedCount >= 0 && data.updatedCount <= 10000
+            && data.errorCount is int && data.errorCount >= 0 && data.errorCount <= 10000
+            && data.status in ['completed', 'completed_with_errors']
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && isLeadershipOrAdmin(institutionId) && (resource == null || resource.data.institutionId == institutionId);
+        allow create: if isValidId(institutionId)
+          && isValidId(batchId)
+          && isValidOnboardingBatch(incoming())
+          && incoming().id == batchId
+          && incoming().institutionId == institutionId
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isLeadershipOrAdmin(institutionId);
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(institutionId);
+      }
+
+      // Health-Restricted Clinical, Kinesic, Nutritional & Psychological Intakes
+      match /clinical_intakes/{recordId} {
+        function isValidClinicalIntake(data) {
+          return data.keys().hasAll(['id', 'institutionId', 'personId', 'authorUid', 'disciplineArea', 'validatedByProfessional', 'summary', 'createdAt', 'updatedAt'])
+            && data.keys().hasOnly(['id', 'institutionId', 'personId', 'linkedUserId', 'authorUid', 'authorLicense', 'disciplineArea', 'allergySource', 'validatedByProfessional', 'summary', 'createdAt', 'updatedAt'])
+            && isValidId(data.personId)
+            && (!('linkedUserId' in data) || (data.linkedUserId is string && data.linkedUserId.size() <= 128))
+            && isValidId(data.authorUid)
+            && (!('authorLicense' in data) || (data.authorLicense is string && data.authorLicense.size() <= 64))
+            && data.disciplineArea in ['kinesiologia', 'nutricion', 'medicina', 'psicologia', 'ergonomia', 'bienestar']
+            && (!('allergySource' in data) || (data.allergySource is string && data.allergySource.size() <= 200))
+            && data.validatedByProfessional is bool
+            && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1200
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        allow read: if isValidId(institutionId) && (
+          resource == null
+            ? (isVerifiedUser() && (hasMem(institutionId) || isAdminRaw()))
+            : (
+                resource.data.institutionId == institutionId && (
+                  isAdminRaw() ||
+                  isHealthClinicalRole(institutionId) ||
+                  isDerivedClinicalReadOnlyRole(institutionId) ||
+                  (isMember(institutionId) && resource.data.linkedUserId == request.auth.uid)
+                )
+              )
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidClinicalIntake(incoming())
+          && incoming().id == recordId
+          && incoming().institutionId == institutionId
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isHealthClinicalRole(institutionId);
+        allow update: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidClinicalIntake(incoming())
+          && incoming().id == existing().id
+          && incoming().institutionId == existing().institutionId
+          && incoming().personId == existing().personId
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isHealthClinicalRole(institutionId);
+        allow delete: if isLeadershipOrAdmin(institutionId) && isValidId(institutionId);
+      }
+
+      // Stage 3 (technical_coaching_records) & Stage 4 (physical_conditioning_records) are governed inside /{instSubCol}/{subDocId} above.
+
+      // Stage 5 (AX-05-001..AX-05-100): Kinesiology, Rehabilitation, Return-to-Sport & Protected Clinical Documentation
+      match /kinesiology_records/{recordId} {
+        function isValidKinesiologyRecord(data) {
+          return data.keys().hasAll([
+              'id', 'institutionId', 'ax05Code', 'categoryId', 'title', 'status',
+              'privacyTier', 'clinicalProtectionLevel', 'ownerUid', 'isMinorSubject',
+              'guardianConsentVerified', 'coordinatorApproved', 'isLocked', 'payload',
+              'history', 'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'institutionId', 'ax05Code', 'categoryId', 'title', 'status',
+              'privacyTier', 'clinicalProtectionLevel', 'ownerUid', 'treatingClinicianUid',
+              'authorizedClinicianUids', 'linkedUserId', 'guardianUids', 'isMinorSubject',
+              'guardianConsentVerified', 'coordinatorApproved', 'isLocked',
+              'functionalRestrictionsSummary', 'payload', 'versionHistory', 'corrections',
+              'accessLogs', 'history', 'createdAt', 'updatedAt'
+            ])
+            && isValidStageAxCode(data.ax05Code, '05')
+            && data.categoryId in ['5.1', '5.2', '5.3', '5.4', '5.5', '5.6', '5.7', '5.8', '5.9', '5.10']
+            && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+            && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+            && data.privacyTier in ['clinical_private', 'clinical_authorized_team', 'interdisciplinary_non_clinical', 'athlete_shared', 'family_authorized', 'service_internal']
+            && data.clinicalProtectionLevel in ['clinical_restricted', 'non_clinical_operational', 'service_admin']
+            && (!('treatingClinicianUid' in data) || (data.treatingClinicianUid is string && data.treatingClinicianUid.size() <= 128))
+            && (!('authorizedClinicianUids' in data) || isValidStringList(data.authorizedClinicianUids, 10))
+            && (!('linkedUserId' in data) || (data.linkedUserId is string && data.linkedUserId.size() <= 128))
+            && (!('guardianUids' in data) || isValidStringList(data.guardianUids, 10))
+            && data.isMinorSubject is bool
+            && data.guardianConsentVerified is bool
+            && data.coordinatorApproved is bool
+            && data.isLocked is bool
+            && (!(data.ax05Code in ['AX-05-008', 'AX-05-030', 'AX-05-066', 'AX-05-076', 'AX-05-098'] && data.coordinatorApproved == true) || (!data.isMinorSubject || data.guardianConsentVerified == true))
+            && (!('functionalRestrictionsSummary' in data) || (data.functionalRestrictionsSummary is string && data.functionalRestrictionsSummary.size() <= 600))
+            && data.payload is map
+            && data.payload.keys().size() <= 40
+            && (!('versionHistory' in data) || (data.versionHistory is list && data.versionHistory.size() <= 30 && (data.versionHistory.size() == 0 || data.versionHistory[0] is map)))
+            && (!('corrections' in data) || (data.corrections is list && data.corrections.size() <= 30 && (data.corrections.size() == 0 || data.corrections[0] is map)))
+            && (!('accessLogs' in data) || (data.accessLogs is list && data.accessLogs.size() <= 40 && (data.accessLogs.size() == 0 || data.accessLogs[0] is map)))
+            && data.history is list && data.history.size() <= 40 && (data.history.size() == 0 || data.history[0] is map)
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        function canReadKinesiologyRecord(data) {
+          return (
+              data.privacyTier in ['clinical_private', 'clinical_authorized_team'] && (
+                (
+                  isHealthClinicalRole(institutionId) && (
+                    data.privacyTier == 'clinical_authorized_team' ||
+                    !('treatingClinicianUid' in data) ||
+                    data.treatingClinicianUid == '' ||
+                    data.treatingClinicianUid == request.auth.uid ||
+                    (('authorizedClinicianUids' in data) && request.auth.uid in data.authorizedClinicianUids) ||
+                    isLeadershipOrAdmin(institutionId)
+                  )
+                ) ||
+                isDerivedClinicalReadOnlyRole(institutionId)
+              )
+            )
+            || (
+              data.privacyTier in ['interdisciplinary_non_clinical', 'service_internal', 'athlete_shared', 'family_authorized'] &&
+              isStaffOrOwner(institutionId)
+            )
+            || (
+              hasMem(institutionId) && (
+                (('linkedUserId' in data) && data.linkedUserId == request.auth.uid) ||
+                (
+                  data.privacyTier in ['athlete_shared', 'family_authorized'] &&
+                  ('guardianUids' in data) &&
+                  request.auth.uid in data.guardianUids && (
+                    data.privacyTier == 'athlete_shared' ||
+                    (data.coordinatorApproved == true && (!data.isMinorSubject || data.guardianConsentVerified == true))
+                  )
+                )
+              )
+            );
+        }
+        function canCreateKinesiologyRecord(data) {
+          return (data.clinicalProtectionLevel == 'clinical_restricted' ? isHealthClinicalRole(institutionId) : isStaffOrOwner(institutionId))
+            || (data.privacyTier == 'athlete_shared' && data.clinicalProtectionLevel == 'non_clinical_operational' && isMember(institutionId) && ('linkedUserId' in data) && data.linkedUserId == request.auth.uid);
+        }
+        function canUpdateKinesiologyRecord(inData, exData) {
+          return (exData.isLocked == true || inData.clinicalProtectionLevel == 'clinical_restricted')
+            ? (isHealthClinicalRole(institutionId) && (exData.isLocked == false || (inData.isLocked == true && inData.diff(exData).affectedKeys().hasOnly(['corrections', 'accessLogs', 'history', 'updatedAt']))))
+            : (
+                isStaffOrOwner(institutionId) ||
+                (
+                  exData.privacyTier == 'family_authorized' &&
+                  isMember(institutionId) &&
+                  ('guardianUids' in exData) &&
+                  request.auth.uid in exData.guardianUids &&
+                  inData.diff(exData).affectedKeys().hasOnly(['guardianConsentVerified', 'status', 'history', 'updatedAt'])
+                )
+              );
+        }
+        allow read: if isValidId(institutionId) && isVerifiedUser() && (
+          resource == null
+            ? (hasMem(institutionId) || isAdminRaw())
+            : (resource.data.institutionId == institutionId && (isAdminRaw() || canReadKinesiologyRecord(resource.data)))
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidKinesiologyRecord(incoming())
+          && isCreateMeta(recordId, institutionId, incoming())
+          && canCreateKinesiologyRecord(incoming());
+        allow update: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isUpdateMeta(incoming(), existing())
+          && incoming().ax05Code == existing().ax05Code
+          && incoming().categoryId == existing().categoryId
+          && incoming().privacyTier == existing().privacyTier
+          && incoming().clinicalProtectionLevel == existing().clinicalProtectionLevel
+          && incoming().status is string && incoming().status.size() <= 64
+          && incoming().payload is map && incoming().history is list
+          && (!(incoming().ax05Code in ['AX-05-008', 'AX-05-030', 'AX-05-066', 'AX-05-076', 'AX-05-098'] && incoming().coordinatorApproved == true) || (!incoming().isMinorSubject || incoming().guardianConsentVerified == true))
+          && canUpdateKinesiologyRecord(incoming(), existing());
+        allow delete: if isValidId(institutionId) && isValidId(recordId) && (
+          isAdmin() || (
+            existing().isLocked == false && (
+              isLeadershipOrAdmin(institutionId) ||
+              (isHealthClinicalRole(institutionId) && existing().ownerUid == request.auth.uid)
+            )
+          )
+        );
+      }
+
+      // Stage 6 (AX-06-001..AX-06-100): Sports Nutrition, Anthropometry, Hydration & Protected Nutrition Consults
+      match /nutrition_records/{recordId} {
+        function isValidNutritionRecord(data) {
+          return data.keys().hasAll([
+              'id', 'institutionId', 'ax06Code', 'categoryId', 'status',
+              'privacyTier', 'protectionLevel', 'ownerUid', 'isMinor',
+              'guardianVerified', 'guardianConsentVerified', 'coordinatorApproved',
+              'isLocked', 'payload', 'history', 'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'institutionId', 'ax06Code', 'categoryId', 'sedeName', 'discipline',
+              'athleteId', 'athleteName', 'status', 'privacyTier', 'protectionLevel',
+              'ownerUid', 'treatingClinicianUid', 'authorizedClinicianUids', 'isMinor',
+              'guardianVerified', 'guardianConsentVerified', 'coordinatorApproved',
+              'foodDataSource', 'validatedByName', 'isLocked', 'payload', 'versionNumber',
+              'versionHistory', 'corrections', 'accessLogs', 'history', 'createdAt', 'updatedAt'
+            ])
+            && isValidStageAxCode(data.ax06Code, '06')
+            && data.categoryId in ['6.1', '6.2', '6.3', '6.4', '6.5', '6.6', '6.7', '6.8', '6.9', '6.10']
+            && (!('sedeName' in data) || (data.sedeName is string && data.sedeName.size() <= 120))
+            && (!('discipline' in data) || (data.discipline is string && data.discipline.size() <= 120))
+            && (!('athleteId' in data) || (data.athleteId is string && data.athleteId.size() <= 128))
+            && (!('athleteName' in data) || (data.athleteName is string && data.athleteName.size() <= 140))
+            && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+            && data.privacyTier in ['nutrition_clinical_private', 'nutrition_clinical_team', 'operational_food_allergies', 'athlete_shared', 'family_authorized', 'service_operations']
+            && data.protectionLevel in ['strict_nutrition_clinical', 'treating_nutritionist_scoped', 'non_clinical_food_operations', 'administrative_service']
+            && (!('treatingClinicianUid' in data) || (data.treatingClinicianUid is string && data.treatingClinicianUid.size() <= 128))
+            && (!('authorizedClinicianUids' in data) || isValidStringList(data.authorizedClinicianUids, 10))
+            && data.isMinor is bool
+            && data.guardianVerified is bool
+            && data.guardianConsentVerified is bool
+            && data.coordinatorApproved is bool
+            && (!('foodDataSource' in data) || (data.foodDataSource is string && data.foodDataSource.size() <= 180))
+            && (!('validatedByName' in data) || (data.validatedByName is string && data.validatedByName.size() <= 140))
+            && data.isLocked is bool
+            && (!(data.ax06Code in ['AX-06-010', 'AX-06-030', 'AX-06-061', 'AX-06-087'] && data.coordinatorApproved == true) || (!data.isMinor || data.guardianConsentVerified == true))
+            && data.payload is map
+            && data.payload.keys().size() <= 40
+            && (!('versionNumber' in data) || data.versionNumber is int)
+            && (!('versionHistory' in data) || (data.versionHistory is list && data.versionHistory.size() <= 30 && (data.versionHistory.size() == 0 || data.versionHistory[0] is map)))
+            && (!('corrections' in data) || (data.corrections is list && data.corrections.size() <= 30 && (data.corrections.size() == 0 || data.corrections[0] is map)))
+            && (!('accessLogs' in data) || (data.accessLogs is list && data.accessLogs.size() <= 40 && (data.accessLogs.size() == 0 || data.accessLogs[0] is map)))
+            && data.history is list && data.history.size() <= 40 && (data.history.size() == 0 || data.history[0] is map)
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        function canReadNutritionRecord(data) {
+          return (
+              data.privacyTier in ['nutrition_clinical_private', 'nutrition_clinical_team'] && (
+                (
+                  isHealthClinicalRole(institutionId) && (
+                    data.privacyTier == 'nutrition_clinical_team' ||
+                    !('treatingClinicianUid' in data) ||
+                    data.treatingClinicianUid == '' ||
+                    data.treatingClinicianUid == request.auth.uid ||
+                    (('authorizedClinicianUids' in data) && request.auth.uid in data.authorizedClinicianUids) ||
+                    isLeadershipOrAdmin(institutionId)
+                  )
+                ) || isDerivedClinicalReadOnlyRole(institutionId)
+              )
+            )
+            || (data.privacyTier in ['operational_food_allergies', 'service_operations'] && isInstMemberOrAdmin(institutionId))
+            || (
+              data.privacyTier in ['athlete_shared', 'family_authorized'] && (
+                isStaffOrOwner(institutionId) ||
+                (isMember(institutionId) && (!data.isMinor || data.guardianConsentVerified == true || data.privacyTier == 'athlete_shared'))
+              )
+            );
+        }
+        function canCreateNutritionRecord(data) {
+          return (data.protectionLevel in ['strict_nutrition_clinical', 'treating_nutritionist_scoped']
+              ? isHealthClinicalRole(institutionId)
+              : isStaffOrOwner(institutionId))
+            || (data.privacyTier == 'athlete_shared' && data.protectionLevel == 'non_clinical_food_operations' && isMember(institutionId));
+        }
+        function canUpdateNutritionRecord(inData, exData) {
+          return (exData.isLocked == true || inData.protectionLevel in ['strict_nutrition_clinical', 'treating_nutritionist_scoped'])
+            ? (isHealthClinicalRole(institutionId) && (exData.isLocked == false || (inData.isLocked == true && inData.diff(exData).affectedKeys().hasOnly(['corrections', 'versionHistory', 'accessLogs', 'history', 'updatedAt']))))
+            : (
+                isStaffOrOwner(institutionId) ||
+                (
+                  exData.privacyTier == 'family_authorized' &&
+                  isMember(institutionId) &&
+                  inData.diff(exData).affectedKeys().hasOnly(['guardianVerified', 'guardianConsentVerified', 'status', 'history', 'updatedAt'])
+                )
+              );
+        }
+        allow read: if isValidId(institutionId) && isVerifiedUser() && (
+          resource == null
+            ? (hasMem(institutionId) || isAdminRaw())
+            : (resource.data.institutionId == institutionId && (isAdminRaw() || canReadNutritionRecord(resource.data)))
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidNutritionRecord(incoming())
+          && isCreateMeta(recordId, institutionId, incoming())
+          && canCreateNutritionRecord(incoming());
+        allow update: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isUpdateMeta(incoming(), existing())
+          && incoming().ax06Code == existing().ax06Code
+          && incoming().categoryId == existing().categoryId
+          && incoming().privacyTier == existing().privacyTier
+          && incoming().protectionLevel == existing().protectionLevel
+          && incoming().status is string && incoming().status.size() <= 64
+          && incoming().payload is map && incoming().history is list
+          && (!(incoming().ax06Code in ['AX-06-010', 'AX-06-030', 'AX-06-061', 'AX-06-087'] && incoming().coordinatorApproved == true) || (!incoming().isMinor || incoming().guardianConsentVerified == true))
+          && canUpdateNutritionRecord(incoming(), existing());
+        allow delete: if isValidId(institutionId) && isValidId(recordId) && (
+          isAdmin() || (
+            existing().isLocked == false && (
+              isLeadershipOrAdmin(institutionId) ||
+              (isHealthClinicalRole(institutionId) && existing().ownerUid == request.auth.uid)
+            )
+          )
+        );
+      }
+
+      // Stage 7 (AX-07-001..AX-07-100): Kitchen Recipes, Menus, Local Nutrition Calculators, Purchasing, Production, Dining, Travel Kits, Culinary Education & HACCP Food Quality
+      match /food_operations_records/{recordId} {
+        function hasFoodOpsMemFields(m) {
+          return !hasDerivedReadOnlyRoleField(m) && (
+            m.role in [
+              'Presidente', 'Administrador', 'Dueño de Gimnasio',
+              'Profesor', 'Entrenador', 'Director Técnico (DT)', 'Preparador Físico',
+              'Nutricionista', 'Fisioterapeuta'
+            ] || (
+              ('ax02RoleCode' in m) &&
+              m.ax02RoleCode in ['AX-02-053', 'AX-02-054', 'AX-02-055', 'AX-02-056']
+            )
+          );
+        }
+        function isFoodOpsStaff() {
+          return isVerifiedUser() && (
+            isAdminRaw() || isOwnerRaw(institutionId) || (hasMem(institutionId) && hasFoodOpsMemFields(memData(institutionId)))
+          );
+        }
+        function isValidFoodOperationsRecord(data) {
+          return data.keys().hasAll([
+              'id', 'institutionId', 'ax07Code', 'categoryId', 'status',
+              'privacyTier', 'protectionLevel', 'ownerUid', 'isMinor',
+              'guardianVerified', 'guardianConsentVerified', 'nutritionApproved',
+              'isLocked', 'payload', 'history', 'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'id', 'institutionId', 'ax07Code', 'categoryId', 'sedeName', 'discipline',
+              'teamOrDelegation', 'athleteId', 'athleteName', 'status', 'privacyTier',
+              'protectionLevel', 'ownerUid', 'isMinor', 'guardianVerified',
+              'guardianConsentVerified', 'nutritionApproved', 'foodDataSource',
+              'validatedByName', 'photoReferenceUrl', 'isLocked', 'payload',
+              'versionNumber', 'versionHistory', 'corrections', 'accessLogs',
+              'history', 'createdAt', 'updatedAt'
+            ])
+            && isValidStageAxCode(data.ax07Code, '07')
+            && data.categoryId in ['7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '7.7', '7.8', '7.9', '7.10']
+            && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+            && data.privacyTier in ['special_diet_clinical_private', 'nutrition_professional_team', 'operational_food_allergies', 'kitchen_operations', 'athlete_shared', 'family_authorized', 'service_operations']
+            && data.protectionLevel in ['strict_nutrition_clinical', 'non_clinical_food_operations', 'administrative_service']
+            && data.isMinor is bool
+            && data.guardianVerified is bool
+            && data.guardianConsentVerified is bool
+            && data.nutritionApproved is bool
+            && (!('photoReferenceUrl' in data) || (data.photoReferenceUrl is string && data.photoReferenceUrl.size() <= 300 && (data.photoReferenceUrl == '' || data.photoReferenceUrl.matches('^https?://.*'))))
+            && data.isLocked is bool
+            && (!(data.ax07Code in ['AX-07-015', 'AX-07-026', 'AX-07-030', 'AX-07-064', 'AX-07-065', 'AX-07-089', 'AX-07-090'] && data.nutritionApproved == true) || (!data.isMinor || data.guardianConsentVerified == true))
+            && data.payload is map && data.payload.keys().size() <= 50
+            && data.history is list && data.history.size() <= 30
+            && data.createdAt is timestamp
+            && data.updatedAt is timestamp;
+        }
+        function canReadFoodOperationsRecord(data) {
+          return data.privacyTier in ['special_diet_clinical_private', 'nutrition_professional_team']
+            ? (isHealthClinicalRole(institutionId) || isDerivedClinicalReadOnlyRole(institutionId))
+            : (
+                data.privacyTier == 'family_authorized'
+                  ? (isStaffOrOwner(institutionId) || (hasMem(institutionId) && (!data.isMinor || data.guardianConsentVerified == true)))
+                  : isInstMemberOrAdmin(institutionId)
+              );
+        }
+        function canCreateFoodOperationsRecord(data) {
+          return (data.protectionLevel == 'strict_nutrition_clinical' || (data.nutritionApproved == true && data.ax07Code in ['AX-07-015', 'AX-07-030', 'AX-07-064', 'AX-07-065']))
+            ? isHealthClinicalRole(institutionId)
+            : (isFoodOpsStaff() || (data.privacyTier == 'athlete_shared' && data.nutritionApproved == false && isMember(institutionId) && !hasDerivedReadOnlyRoleField(memData(institutionId))));
+        }
+        function canUpdateFoodOperationsRecord(inData, exData) {
+          return exData.isLocked == true
+            ? (
+                isHealthClinicalRole(institutionId) &&
+                inData.isLocked == true &&
+                inData.diff(exData).affectedKeys().hasOnly(['corrections', 'versionHistory', 'accessLogs', 'history', 'updatedAt'])
+              )
+            : (
+                (inData.protectionLevel == 'strict_nutrition_clinical' || exData.protectionLevel == 'strict_nutrition_clinical' || (inData.nutritionApproved == true && inData.ax07Code in ['AX-07-015', 'AX-07-030', 'AX-07-064', 'AX-07-065']))
+                  ? isHealthClinicalRole(institutionId)
+                  : (
+                      isFoodOpsStaff() ||
+                      (exData.privacyTier == 'family_authorized' && isMember(institutionId) && !hasDerivedReadOnlyRoleField(memData(institutionId)) && inData.diff(exData).affectedKeys().hasOnly(['guardianVerified', 'guardianConsentVerified', 'status', 'history', 'updatedAt']))
+                    )
+              );
+        }
+        allow read: if isValidId(institutionId) && isVerifiedUser() && (
+          resource == null
+            ? (hasMem(institutionId) || isAdminRaw())
+            : (resource.data.institutionId == institutionId && (isAdminRaw() || canReadFoodOperationsRecord(resource.data)))
+        );
+        allow create: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isValidFoodOperationsRecord(incoming())
+          && isCreateMeta(recordId, institutionId, incoming())
+          && canCreateFoodOperationsRecord(incoming());
+        allow update: if isValidId(institutionId)
+          && isValidId(recordId)
+          && isUpdateMeta(incoming(), existing())
+          && incoming().ax07Code == existing().ax07Code
+          && incoming().categoryId == existing().categoryId
+          && incoming().privacyTier == existing().privacyTier
+          && incoming().protectionLevel == existing().protectionLevel
+          && incoming().status is string && incoming().status.size() <= 64
+          && incoming().payload is map && incoming().history is list
+          && canUpdateFoodOperationsRecord(incoming(), existing());
+        allow delete: if isValidId(institutionId) && isValidId(recordId) && (
+          isAdmin() || (
+            existing().isLocked == false && (
+              isLeadershipOrAdmin(institutionId) ||
+              (existing().ownerUid == request.auth.uid && (existing().protectionLevel == 'strict_nutrition_clinical' ? isHealthClinicalRole(institutionId) : isFoodOpsStaff()))
+            )
+          )
+        );
+      }
+
+      // convocatorias, bulk_import_equivalences, and bulk_import_history are governed inside /{instSubCol}/{subDocId} above.
+
+    }
+  }
+}

@@ -1,0 +1,257 @@
+/* ============================================================================
+   SPORTPRO UNIVERSE — Identidad Visual Pública (Negro Profundo & Rojo LED)
+   Inspirado estructural y dinámicamente en composición editorial oscura,
+   utilizando exclusivamente variables y animaciones encapsuladas bajo .spw-root.
+   ============================================================================ */
+
+.spw-root {
+  --spw-bg-primary: #0b0e14;
+  --spw-bg-secondary: #0e121b;
+  --spw-surface: #121722;
+  --spw-surface-elevated: #181f2e;
+  --spw-wine: #47151f;
+  --spw-led-main: #8a1b2b;
+  --spw-led-glow: #a82436;
+  --spw-led-bright: #c83246;
+  --spw-white: #ffffff;
+  --spw-muted: #94a3b8;
+
+  background-color: var(--spw-bg-primary);
+  color: var(--spw-white);
+  font-family: var(--font-sans, 'DM Sans', system-ui, -apple-system, sans-serif);
+  overflow-x: clip;
+}
+
+.spw-root h1,
+.spw-root h2,
+.spw-root h3,
+.spw-root h4,
+.spw-display {
+  font-family: var(--font-display, 'Manrope', system-ui, -apple-system, sans-serif);
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.spw-root .spw-mono {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fondo ambiental arquitectónico */
+.spw-ambient-backdrop {
+  background:
+    radial-gradient(ellipse 72% 48% at 50% 0%, rgba(168, 36, 54, 0.14) 0%, rgba(30, 41, 59, 0.18) 48%, transparent 76%),
+    radial-gradient(circle at 12% 28%, rgba(59, 125, 221, 0.08) 0%, transparent 44%),
+    radial-gradient(circle at 88% 64%, rgba(200, 50, 70, 0.08) 0%, transparent 46%),
+    linear-gradient(180deg, #0b0e14 0%, #0e121b 52%, #0b0e14 100%);
+}
+
+/* Rejilla arquitectónica tenue */
+.spw-tech-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Superficie de tarjeta moderna con borde sutil */
+.spw-card {
+  background: linear-gradient(160deg, rgba(24, 31, 46, 0.88) 0%, rgba(17, 22, 34, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 36px -22px rgba(0, 0, 0, 0.85);
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 240ms ease;
+}
+
+.spw-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(200, 50, 70, 0.45);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.07) inset,
+    0 22px 44px -22px rgba(0, 0, 0, 0.92);
+}
+
+/* Botón primario editorial moderno */
+.spw-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #c83246 0%, #a82436 58%, #8a1b2b 100%);
+  border: 1px solid rgba(234, 163, 174, 0.32);
+  color: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.16) inset,
+    0 10px 24px -12px rgba(168, 36, 54, 0.48);
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+.spw-btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transform: translate3d(-150%, 0, 0) skewX(-22deg);
+}
+
+.spw-btn-primary:hover {
+  transform: translateY(-1.5px);
+  border-color: rgba(234, 163, 174, 0.55);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 14px 28px -10px rgba(168, 36, 54, 0.55);
+}
+
+.spw-btn-primary:hover::after {
+  animation: spwSheen 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.spw-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.spw-btn-secondary {
+  background: rgba(18, 23, 34, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.spw-btn-secondary:hover {
+  transform: translateY(-1.5px);
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(200, 50, 70, 0.45);
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* Línea separadora arquitectónica */
+.spw-led-divider {
+  position: relative;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.08) 25%, rgba(200, 50, 70, 0.35) 50%, rgba(255, 255, 255, 0.08) 75%, transparent 100%);
+  overflow: hidden;
+}
+
+.spw-led-divider::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 24%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), rgba(200, 50, 70, 0.35), transparent);
+  animation: spwDividerSweep 7.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Animaciones compositor-only */
+@keyframes spwSheen {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes spwDividerSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(440%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes spwFloatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes spwLedPulse {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.02);
+  }
+}
+
+.spw-float-slow {
+  animation: spwFloatSlow 6s ease-in-out infinite;
+}
+
+.spw-led-pulse {
+  animation: spwLedPulse 4.2s ease-in-out infinite;
+}
+
+/* Navegación con subrayado limpio */
+.spw-nav-link {
+  position: relative;
+  color: var(--spw-muted);
+  transition: color 180ms ease;
+}
+
+.spw-nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a82436, #db6d7f);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.spw-nav-link:hover,
+.spw-nav-link[data-active='true'] {
+  color: #ffffff;
+}
+
+.spw-nav-link:hover::after,
+.spw-nav-link[data-active='true']::after {
+  transform: scaleX(1);
+}
+
+/* Scrollbar temática en la landing */
+.spw-root ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #a82436, #47151f);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spw-float-slow,
+  .spw-led-pulse,
+  .spw-led-divider::after,
+  .spw-btn-primary::after {
+    animation: none !important;
+  }
+}

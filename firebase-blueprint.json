@@ -1,0 +1,2401 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account profile containing PII and multi-institution bindings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officialId": { "type": "string", "maxLength": 32, "pattern": "^USR-[A-Z0-9\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "dni": { "type": "string", "maxLength": 24 },
+        "role": { "type": "string", "maxLength": 48 },
+        "activeInstitutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "feeStatus": { "type": "string", "enum": ["Vigente", "Proxima a vencer", "Vence hoy", "Vitalicia", "Pendiente"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "officialId", "displayName", "email", "role", "activeInstitutionId", "feeStatus", "createdAt", "updatedAt"]
+    },
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Non-PII user directory card for rosters and chat presence.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officialId": { "type": "string", "maxLength": 32, "pattern": "^USR-[A-Z0-9\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 48 },
+        "activeInstitutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "officialId", "displayName", "role", "activeInstitutionId", "updatedAt"]
+    },
+    "Institution": {
+      "title": "Institution",
+      "description": "Club, gym, school, clinic, public entity, or corporate tenant configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "rubro": { "type": "string", "maxLength": 120 },
+        "orgProfileId": { "type": "string", "maxLength": 24, "pattern": "^AX-01-[0-9]{3}$" },
+        "sectorCode": { "type": "string", "maxLength": 16 },
+        "orgProfileTitle": { "type": "string", "maxLength": 160 },
+        "primaryColor": { "type": "string", "maxLength": 16, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "secondaryColor": { "type": "string", "maxLength": 16, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "crestInitials": { "type": "string", "maxLength": 6 },
+        "plan": { "type": "string", "enum": ["Pro Club", "Universe Enterprise", "Smart Gym", "Academia Elite"] },
+        "feeStatus": { "type": "string", "enum": ["Vigente", "Proxima a vencer", "Vence hoy", "Vitalicia", "Suspendida"] },
+        "currency": { "type": "string", "maxLength": 8 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "minorGuardianRequired": { "type": "boolean" },
+        "clinicalPrivacyEnabled": { "type": "boolean" },
+        "enabledServices": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "rubro", "primaryColor", "secondaryColor", "crestInitials", "plan", "feeStatus", "currency", "ownerId", "createdAt", "updatedAt"]
+    },
+    "InstitutionMembership": {
+      "title": "InstitutionMembership",
+      "description": "User role, AX-02 functional role code, branch, discipline, license/expiry metadata, and status binding inside an institution.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "maxLength": 48 },
+        "roleLabel": { "type": "string", "maxLength": 80 },
+        "ax02RoleCode": { "type": "string", "maxLength": 24, "pattern": "^AX-02-[0-9]{3}$" },
+        "ax02RoleTitle": { "type": "string", "maxLength": 120 },
+        "scopeLevel": { "type": "string", "enum": ["institution", "branch", "discipline", "group", "external", "self_family"] },
+        "professionalLicense": { "type": "string", "maxLength": 80 },
+        "expiresAtISO": { "type": "string", "maxLength": 24 },
+        "minorSafeguardingCleared": { "type": "boolean" },
+        "sedeId": { "type": "string", "maxLength": 128 },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplines": { "type": "array" },
+        "orgProfileId": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institutionId", "role", "status", "displayName", "joinedAt", "updatedAt"]
+    },
+    "EmergencyAlert": {
+      "title": "EmergencyAlert",
+      "description": "Real-time institutional emergency alert and response coordination.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["active", "en_route", "acknowledged", "escalated", "resolved"] },
+        "emitterUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emitterName": { "type": "string", "maxLength": 120 },
+        "lastResponderName": { "type": "string", "maxLength": 120 },
+        "etaMinutes": { "type": "integer" },
+        "responderNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "type", "title", "location", "status", "emitterUid", "emitterName", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time institutional chat message with attachments, replies, reactions, and read receipts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "maxLength": 48 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "messageType": { "type": "string", "enum": ["text", "image", "video", "audio", "document"] },
+        "attachmentName": { "type": "string", "maxLength": 180 },
+        "attachmentUrl": { "type": "string", "maxLength": 1200 },
+        "attachmentMime": { "type": "string", "maxLength": 100 },
+        "attachmentSize": { "type": "integer" },
+        "audioDurationSec": { "type": "integer" },
+        "isVoiceNote": { "type": "boolean" },
+        "replyToId": { "type": "string", "maxLength": 128 },
+        "replyToSender": { "type": "string", "maxLength": 120 },
+        "replyToPreview": { "type": "string", "maxLength": 240 },
+        "forwardedFrom": { "type": "string", "maxLength": 120 },
+        "mentions": { "type": "array" },
+        "reactions": { "type": "object" },
+        "deliveredTo": { "type": "array" },
+        "readBy": { "type": "array" },
+        "editedAt": { "type": "string", "maxLength": 40 },
+        "deletedForAll": { "type": "boolean" },
+        "hiddenForUids": { "type": "array" },
+        "allowedRoles": { "type": "array" },
+        "participantUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "channelId", "senderUid", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "ChatConversation": {
+      "title": "ChatConversation",
+      "description": "Direct 1:1 chat, institutional group, or sector channel with RBAC and participant governance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["direct", "group", "channel"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "avatarUrl": { "type": "string", "maxLength": 1200 },
+        "sectorTag": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "allowedRoles": { "type": "array" },
+        "onlyAdminsCanPost": { "type": "boolean" },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastMessageAt": { "type": "string", "maxLength": 40 },
+        "lastMessageSenderName": { "type": "string", "maxLength": 120 },
+        "lastMessageType": { "type": "string", "enum": ["text", "image", "video", "audio", "document"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "type", "title", "description", "createdBy", "adminUids", "memberUids", "allowedRoles", "onlyAdminsCanPost", "lastMessageText", "lastMessageAt", "createdAt", "updatedAt"]
+    },
+    "ChatPresence": {
+      "title": "ChatPresence",
+      "description": "Real-time user online status, availability, and last-seen timestamp scoped per institution.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 48 },
+        "avatarUrl": { "type": "string", "maxLength": 1200 },
+        "online": { "type": "boolean" },
+        "availability": { "type": "string", "enum": ["Disponible", "En entrenamiento", "Ocupado", "Solo urgencias"] },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "typingInConvId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "institutionId", "displayName", "role", "online", "availability", "lastSeenAt", "updatedAt"]
+    },
+    "ChatUserPrefs": {
+      "title": "ChatUserPrefs",
+      "description": "Private per-user chat preferences (pinned, archived, muted, favorite conversations, unread cursors, notification toggles).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pinnedConvIds": { "type": "array" },
+        "archivedConvIds": { "type": "array" },
+        "mutedConvIds": { "type": "array" },
+        "favoriteConvIds": { "type": "array" },
+        "lastReadByConv": { "type": "object" },
+        "availability": { "type": "string", "enum": ["Disponible", "En entrenamiento", "Ocupado", "Solo urgencias"] },
+        "notifSound": { "type": "boolean" },
+        "notifDesktop": { "type": "boolean" },
+        "notifDirectOnly": { "type": "boolean" },
+        "notifMentionsOnly": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institutionId", "pinnedConvIds", "archivedConvIds", "mutedConvIds", "favoriteConvIds", "lastReadByConv", "availability", "notifSound", "notifDesktop", "notifDirectOnly", "notifMentionsOnly", "updatedAt"]
+    },
+    "FeedUserPrefs": {
+      "title": "FeedUserPrefs",
+      "description": "Private per-user institutional feed preferences (saved bookmarks and hidden posts).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "savedPostIds": { "type": "array" },
+        "hiddenPostIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institutionId", "savedPostIds", "hiddenPostIds", "updatedAt"]
+    },
+    "VisualUserPrefs": {
+      "title": "VisualUserPrefs",
+      "description": "Private per-user visual theme, color palette, typography, and card design preferences scoped per institution.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prefs": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institutionId", "prefs", "updatedAt"]
+    },
+    "FeedPost": {
+      "title": "FeedPost",
+      "description": "Facebook-style internal institutional news post with multi-reactions, comments, polls, events, media, and read confirmations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "maxLength": 48 },
+        "authorArea": { "type": "string", "maxLength": 80 },
+        "authorAvatarUrl": { "type": "string", "maxLength": 1200 },
+        "postType": { "type": "string", "enum": ["novedad", "comunicado", "evento", "encuesta", "logro"] },
+        "audienceSegment": { "type": "string", "enum": ["Todos", "Familias", "Staff Técnico", "Plantel Superior", "Juveniles", "Socios"] },
+        "urgency": { "type": "string", "enum": ["Normal", "Destacado", "Urgente"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 6000 },
+        "backgroundStyle": { "type": "string", "enum": ["none", "sky", "emerald", "amber", "rose", "slate"] },
+        "media": { "type": "array" },
+        "poll": { "type": "object" },
+        "eventMeta": { "type": "object" },
+        "feelingOrTag": { "type": "string", "maxLength": 80 },
+        "pinned": { "type": "boolean" },
+        "requiresReadAck": { "type": "boolean" },
+        "readAckUids": { "type": "array" },
+        "totalTarget": { "type": "integer" },
+        "reactions": { "type": "object" },
+        "comments": { "type": "array" },
+        "sharesCount": { "type": "integer" },
+        "editedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "authorUid", "authorName", "authorRole", "postType", "audienceSegment", "urgency", "body", "pinned", "requiresReadAck", "readAckUids", "totalTarget", "reactions", "comments", "sharesCount", "createdAt", "updatedAt"]
+    },
+    "FeedStory": {
+      "title": "FeedStory",
+      "description": "Ephemeral 24h institutional club story with image or gradient card, viewer tracking, and quick reactions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorRole": { "type": "string", "maxLength": 48 },
+        "authorAvatarUrl": { "type": "string", "maxLength": 1200 },
+        "title": { "type": "string", "maxLength": 120 },
+        "caption": { "type": "string", "maxLength": 280 },
+        "mediaUrl": { "type": "string", "maxLength": 1200 },
+        "mediaKind": { "type": "string", "enum": ["image", "text"] },
+        "gradientClass": { "type": "string", "maxLength": 120 },
+        "audienceSegment": { "type": "string", "enum": ["Todos", "Familias", "Staff Técnico", "Plantel Superior", "Juveniles", "Socios"] },
+        "viewedByUids": { "type": "array" },
+        "reactedByUids": { "type": "array" },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "authorUid", "authorName", "authorRole", "title", "mediaKind", "gradientClass", "audienceSegment", "viewedByUids", "reactedByUids", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "ModuleItem": {
+      "title": "ModuleItem",
+      "description": "Operational record scoped to an institution and module.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "moduleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "areaId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "maxLength": 48 },
+        "metricValue": { "type": "string", "maxLength": 64 },
+        "dateStr": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "moduleId", "areaId", "title", "status", "createdBy", "deleted", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable institutional governance and audit event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "moduleId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "actorUid", "actorName", "action", "moduleId", "details", "createdAt"]
+    },
+    "InstitutionCode": {
+      "title": "InstitutionCode",
+      "description": "Exact-code lookup directory for joining an institution.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "rubro": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "institutionId", "name", "rubro", "ownerId", "createdAt"]
+    },
+    "PlanningRecord": {
+      "title": "PlanningRecord",
+      "description": "Structured training planning, periodization, session, execution log, template, version, or permission record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["plan", "macrocycle", "mesocycle", "microcycle", "session", "assignment", "execution", "template", "version", "permission", "exercise", "media_folder"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "recordType", "title", "status", "ownerUid", "payload", "createdAt", "updatedAt"]
+    },
+    "PlanningMediaAsset": {
+      "title": "PlanningMediaAsset",
+      "description": "Metadata and Firebase Storage reference for media assets linked to planning, sessions, and exercises (never binary data).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "originalName": { "type": "string", "maxLength": 180 },
+        "storedName": { "type": "string", "maxLength": 220 },
+        "format": { "type": "string", "maxLength": 16 },
+        "fileType": { "type": "string", "enum": ["image", "video", "gif", "pdf"] },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "sizeBytes": { "type": "integer" },
+        "storagePath": { "type": "string", "maxLength": 360 },
+        "downloadUrl": { "type": "string", "maxLength": 1000 },
+        "uploadedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "sport": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "tags": { "type": "array" },
+        "relatedExerciseIds": { "type": "array" },
+        "relatedSessionIds": { "type": "array" },
+        "relatedPlanIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "isFavorite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "originalName", "storedName", "format", "fileType", "mimeType", "sizeBytes", "storagePath", "downloadUrl", "uploadedByUid", "uploadedByName", "tags", "relatedExerciseIds", "relatedSessionIds", "relatedPlanIds", "status", "isFavorite", "createdAt", "updatedAt"]
+    },
+    "ExerciseRecord": {
+      "title": "ExerciseRecord",
+      "description": "Complete multi-sport exercise specification with scope, technical cues, parameters, variants, and progression refs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 180 },
+        "scope": { "type": "string", "enum": ["global", "institutional", "personal"] },
+        "status": { "type": "string", "enum": ["borrador", "publicado", "archivado"] },
+        "permissions": { "type": "object" },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "code", "name", "scope", "status", "permissions", "payload", "createdAt", "updatedAt"]
+    },
+    "ExerciseTaxonomyItem": {
+      "title": "ExerciseTaxonomyItem",
+      "description": "Custom exercise category or tag scoped by institution/user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "color": { "type": "string", "maxLength": 24 },
+        "description": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "name", "status", "permissions", "createdAt", "updatedAt"]
+    },
+    "ExerciseMediaMeta": {
+      "title": "ExerciseMediaMeta",
+      "description": "Metadata and Firebase Storage reference for exercise photos, videos, animated GIFs, and PDFs (never binary blobs).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "gif", "pdf"] },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "sizeBytes": { "type": "integer" },
+        "storagePath": { "type": "string", "maxLength": 360 },
+        "downloadUrl": { "type": "string", "maxLength": 1200 },
+        "relatedExerciseIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "title", "fileName", "mediaType", "mimeType", "sizeBytes", "storagePath", "downloadUrl", "relatedExerciseIds", "status", "permissions", "createdAt", "updatedAt"]
+    },
+    "ExerciseRelationDoc": {
+      "title": "ExerciseRelationDoc",
+      "description": "Variant link, visual progression node, collection folder, or favorite binding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "maxLength": 40 },
+        "permissions": { "type": "object" },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "status", "permissions", "payload", "createdAt", "updatedAt"]
+    },
+    "ExerciseHistoryDoc": {
+      "title": "ExerciseHistoryDoc",
+      "description": "Immutable exercise library activity and revision history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exerciseId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "maxLength": 40 },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "exerciseId", "action", "summary", "status", "permissions", "createdAt", "updatedAt"]
+    },
+    "WorkoutDoc": {
+      "title": "WorkoutDoc",
+      "description": "Complete SportPro Training Lab daily workout master record with institutional scoping and metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["Borrador", "En preparación", "Programado", "En ejecución", "Finalizado", "Cancelado"] },
+        "scope": { "type": "string", "enum": ["institutional", "personal"] },
+        "version": { "type": "integer" },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "code", "title", "status", "scope", "version", "payload", "createdAt", "updatedAt"]
+    },
+    "WorkoutComponentDoc": {
+      "title": "WorkoutComponentDoc",
+      "description": "Linked Training Lab structural or operational sub-document (blocks, exercises, groups, participants, materials, timers, execution, templates, diagrams).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workoutId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["institutional", "personal"] },
+        "status": { "type": "string", "maxLength": 48 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "workoutId", "ownerUid", "scope", "status", "payload", "createdAt", "updatedAt"]
+    },
+    "WorkoutMediaMeta": {
+      "title": "WorkoutMediaMeta",
+      "description": "Metadata and Firebase Storage reference for media attached to Training Lab workouts, blocks, or exercises (no raw blobs).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workoutId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetScope": { "type": "string", "enum": ["workout", "block", "exercise", "instructions", "notes", "diagram"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "gif", "pdf"] },
+        "storagePath": { "type": "string", "maxLength": 360 },
+        "downloadUrl": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "workoutId", "ownerUid", "targetScope", "targetId", "assetId", "title", "mediaType", "storagePath", "downloadUrl", "status", "createdAt", "updatedAt"]
+    },
+    "WorkoutHistoryDoc": {
+      "title": "WorkoutHistoryDoc",
+      "description": "Immutable change log for daily workouts and Training Lab versions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workoutId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "workoutId", "ownerUid", "action", "summary", "version", "createdAt"]
+    },
+    "SportDisciplineDoc": {
+      "title": "SportDisciplineDoc",
+      "description": "Centralized institutional sport discipline record acting as parent taxonomy node.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "name", "code", "status", "payload", "createdAt", "updatedAt"]
+    },
+    "DisciplineCategoryDoc": {
+      "title": "DisciplineCategoryDoc",
+      "description": "Authoritative sport category/division record synchronized by ID across Categories, Library, Training Lab, and Planning.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "code": { "type": "string", "maxLength": 32 },
+        "archiveStatus": { "type": "string", "enum": ["active", "archived"] },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "sportId", "ownerUid", "name", "code", "archiveStatus", "payload", "createdAt", "updatedAt"]
+    },
+    "TrainingAreaDoc": {
+      "title": "TrainingAreaDoc",
+      "description": "Customizable training area and subareas associated with disciplines and categories.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "name", "status", "payload", "createdAt", "updatedAt"]
+    },
+    "PersonCentral": {
+      "title": "PersonCentral",
+      "description": "Central deduplicated person record per institution (directory-safe, no minor PII or private documents).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "legajoCode": { "type": "string", "maxLength": 40 },
+        "dedupeHash": { "type": "string", "maxLength": 80 },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "profileKind": { "type": "string", "enum": ["Deportista", "Socio Gym", "Cuerpo Técnico", "Staff Salud", "Directivo / Admin", "Padre/Tutor"] },
+        "roleTag": { "type": "string", "maxLength": 64 },
+        "ax02RoleCode": { "type": "string", "maxLength": 24, "pattern": "^AX-02-[0-9]{3}$" },
+        "ax02RoleTitle": { "type": "string", "maxLength": 120 },
+        "professionalLicense": { "type": "string", "maxLength": 80 },
+        "expiresAtISO": { "type": "string", "maxLength": 24 },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "primaryDiscipline": { "type": "string", "maxLength": 100 },
+        "disciplineIds": { "type": "array" },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "groupNames": { "type": "array" },
+        "squadRole": { "type": "string", "maxLength": 48 },
+        "jerseyNumber": { "type": "string", "maxLength": 16 },
+        "positionOrSpecialty": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Habilitado", "Activo", "Rehabilitación", "Diferenciado", "Lesionado", "Suspendido", "Inactivo"] },
+        "isMinor": { "type": "boolean" },
+        "minorProtectionLevel": { "type": "string", "enum": ["standard", "strict_minor"] },
+        "availabilityPct": { "type": "integer" },
+        "attendancePct": { "type": "integer" },
+        "medicalBadge": { "type": "string", "enum": ["Vigente", "Próximo a vencer", "Vencido", "Pendiente"] },
+        "feeStatus": { "type": "string", "enum": ["Al día", "Próxima a vencer", "Vence hoy", "Pendiente", "Becado"] },
+        "passportScore": { "type": "integer" },
+        "smartQrCode": { "type": "string", "maxLength": 80 },
+        "guardianUids": { "type": "array" },
+        "avatarUrl": { "type": "string", "maxLength": 1200 },
+        "createdAtISO": { "type": "string", "maxLength": 40 },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "legajoCode", "dedupeHash", "fullName", "profileKind", "roleTag", "primaryDiscipline", "categoryName", "status", "isMinor", "minorProtectionLevel", "medicalBadge", "feeStatus", "smartQrCode", "guardianUids", "createdAt", "updatedAt"]
+    },
+    "PersonPrivateDossier": {
+      "title": "PersonPrivateDossier",
+      "description": "Protected PII, minor legal/medical details, and private document metadata readable only by authorized staff, self, or verified guardians.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "dni": { "type": "string", "maxLength": 32 },
+        "birthDateISO": { "type": "string", "maxLength": 24 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "bloodType": { "type": "string", "maxLength": 16 },
+        "medicalInsurance": { "type": "string", "maxLength": 120 },
+        "allergies": { "type": "string", "maxLength": 400 },
+        "medicalNotes": { "type": "string", "maxLength": 1200 },
+        "medicalExpiryISO": { "type": "string", "maxLength": 24 },
+        "guardianName": { "type": "string", "maxLength": 140 },
+        "guardianDni": { "type": "string", "maxLength": 32 },
+        "guardianPhone": { "type": "string", "maxLength": 40 },
+        "guardianEmail": { "type": "string", "maxLength": 160 },
+        "guardianRelation": { "type": "string", "maxLength": 64 },
+        "guardianUids": { "type": "array" },
+        "emergencyPhone": { "type": "string", "maxLength": 40 },
+        "documents": { "type": "array" },
+        "notes": { "type": "array" },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "personId", "ownerUid", "isMinor", "dni", "guardianUids", "documents", "notes", "createdAt", "updatedAt"]
+    },
+    "PersonInvitation": {
+      "title": "PersonInvitation",
+      "description": "Role-based onboarding invitation linked to institutionId and optionally an existing personId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteCode": { "type": "string", "maxLength": 40 },
+        "inviteeName": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "maxLength": 160 },
+        "targetRole": { "type": "string", "maxLength": 64 },
+        "ax02RoleCode": { "type": "string", "maxLength": 24, "pattern": "^AX-02-[0-9]{3}$" },
+        "ax02RoleTitle": { "type": "string", "maxLength": 120 },
+        "profileKind": { "type": "string", "maxLength": 48 },
+        "discipline": { "type": "string", "maxLength": 100 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "personId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"] },
+        "expiresAtISO": { "type": "string", "maxLength": 40 },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 280 },
+        "createdAtISO": { "type": "string", "maxLength": 40 },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "createdByUid", "inviteCode", "inviteeName", "email", "targetRole", "profileKind", "categoryName", "status", "expiresAtISO", "createdAt", "updatedAt"]
+    },
+    "JoinRequestDoc": {
+      "title": "JoinRequestDoc",
+      "description": "Pending membership/registration request with central deduplication matching.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicantUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "dni": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "requestedRole": { "type": "string", "maxLength": 64 },
+        "ax02RoleCode": { "type": "string", "maxLength": 24, "pattern": "^AX-02-[0-9]{3}$" },
+        "ax02RoleTitle": { "type": "string", "maxLength": 120 },
+        "professionalLicense": { "type": "string", "maxLength": 80 },
+        "expiresAtISO": { "type": "string", "maxLength": 24 },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "profileKind": { "type": "string", "maxLength": 48 },
+        "discipline": { "type": "string", "maxLength": 100 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "isMinor": { "type": "boolean" },
+        "guardianName": { "type": "string", "maxLength": 140 },
+        "guardianPhone": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 400 },
+        "matchedPersonId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Pendiente", "Aprobado", "Rechazado"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "createdAtISO": { "type": "string", "maxLength": 40 },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "applicantUid", "fullName", "dni", "requestedRole", "profileKind", "discipline", "categoryName", "isMinor", "note", "status", "createdAt", "updatedAt"]
+    },
+    "FamilyLinkDoc": {
+      "title": "FamilyLinkDoc",
+      "description": "Registered parent/guardian responsible profile linked to dependent minors under institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guardianUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyTitle": { "type": "string", "maxLength": 140 },
+        "guardianName": { "type": "string", "maxLength": 140 },
+        "guardianDni": { "type": "string", "maxLength": 32 },
+        "guardianPhone": { "type": "string", "maxLength": 40 },
+        "guardianEmail": { "type": "string", "maxLength": 160 },
+        "relation": { "type": "string", "maxLength": 48 },
+        "dependentPersonIds": { "type": "array" },
+        "dependentsSummary": { "type": "array" },
+        "pickupContacts": { "type": "array" },
+        "status": { "type": "string", "enum": ["Activo", "Pendiente", "Suspendido"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "guardianUid", "familyTitle", "guardianName", "guardianDni", "guardianPhone", "guardianEmail", "relation", "dependentPersonIds", "dependentsSummary", "pickupContacts", "status", "createdAt", "updatedAt"]
+    },
+    "FamilyAuthorizationDoc": {
+      "title": "FamilyAuthorizationDoc",
+      "description": "Signed minor authorization (travel, medical, image rights, tournaments, pickup) scoped to guardianUid and staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guardianUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "minorPersonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "minorName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 160 },
+        "eventDateISO": { "type": "string", "maxLength": 32 },
+        "location": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Pendiente", "Autorizado", "Rechazado", "Vencido"] },
+        "signedByUid": { "type": "string", "maxLength": 128 },
+        "signedByName": { "type": "string", "maxLength": 140 },
+        "signedAtISO": { "type": "string", "maxLength": 40 },
+        "signatureRef": { "type": "string", "maxLength": 240 },
+        "observationNote": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "familyId", "guardianUid", "minorPersonId", "minorName", "category", "title", "eventDateISO", "location", "description", "status", "createdAt", "updatedAt"]
+    },
+    "PersonSubmoduleRecord": {
+      "title": "PersonSubmoduleRecord",
+      "description": "Linked operational submodule record (RRHH, Scouting, Contracts, Clearances, Enrollment) bound to institutionId and personId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personId": { "type": "string", "maxLength": 128 },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "recordType": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "maxLength": 48 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "recordType", "title", "status", "payload", "createdAt", "updatedAt"]
+    },
+    "PlatformOrgProfileOverride": {
+      "title": "PlatformOrgProfileOverride",
+      "description": "Superadmin-managed catalog activation and custom labels for AX-01-001..AX-01-100 profiles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 24, "pattern": "^AX-01-[0-9]{3}$" },
+        "code": { "type": "string", "maxLength": 24, "pattern": "^AX-01-[0-9]{3}$" },
+        "sectorId": { "type": "string", "maxLength": 16 },
+        "title": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "sectorId", "title", "active", "updatedByUid", "updatedAt"]
+    },
+    "InstitutionBranchDoc": {
+      "title": "InstitutionBranchDoc",
+      "description": "Physical or virtual sede/sucursal/consultorio/campus under an institution.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "code": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 100 },
+        "modality": { "type": "string", "enum": ["Presencial", "Híbrida", "Virtual", "Domicilio"] },
+        "isPrimary": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "name", "code", "active", "createdAt", "updatedAt"]
+    },
+    "OnboardingBatchDoc": {
+      "title": "OnboardingBatchDoc",
+      "description": "Idempotent bulk onboarding execution ledger per institution.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgProfileId": { "type": "string", "maxLength": 24, "pattern": "^AX-01-[0-9]{3}$" },
+        "idempotencyKey": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "totalRows": { "type": "integer" },
+        "createdCount": { "type": "integer" },
+        "updatedCount": { "type": "integer" },
+        "errorCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "completed_with_errors"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "orgProfileId", "idempotencyKey", "actorUid", "actorName", "totalRows", "createdCount", "updatedCount", "errorCount", "status", "createdAt", "updatedAt"]
+    },
+    "ClinicalIntakeDoc": {
+      "title": "ClinicalIntakeDoc",
+      "description": "Clinical, kinesic, nutritional, and psychological intake notes restricted exclusively to authorized health professionals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personId": { "type": "string", "maxLength": 128 },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorLicense": { "type": "string", "maxLength": 64 },
+        "disciplineArea": { "type": "string", "enum": ["kinesiologia", "nutricion", "medicina", "psicologia", "ergonomia", "bienestar"] },
+        "allergySource": { "type": "string", "maxLength": 200 },
+        "validatedByProfessional": { "type": "boolean" },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "personId", "authorUid", "disciplineArea", "validatedByProfessional", "summary", "createdAt", "updatedAt"]
+    },
+    "PlatformRoleProfileOverride": {
+      "title": "PlatformRoleProfileOverride",
+      "description": "Superadmin-managed catalog activation and custom labels for AX-02-001..AX-02-100 institutional roles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 24, "pattern": "^AX-02-[0-9]{3}$" },
+        "code": { "type": "string", "maxLength": 24, "pattern": "^AX-02-[0-9]{3}$" },
+        "categoryId": { "type": "string", "maxLength": 16 },
+        "baseRole": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "categoryId", "baseRole", "title", "active", "updatedByUid", "updatedAt"]
+    },
+    "TechnicalCoachingRecordDoc": {
+      "title": "TechnicalCoachingRecordDoc",
+      "description": "Stage 3 (AX-03-001..AX-03-100) technical coaching, scouting, tactical, training evaluation, match management, and interdisciplinary coordination records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax03Code": { "type": "string", "maxLength": 24, "pattern": "^AX-03-[0-9]{3}$" },
+        "categoryId": { "type": "string", "enum": ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["staff_internal", "athlete_shared", "family_authorized", "interdisciplinary_clinical"] },
+        "clinicalRestrictionMode": { "type": "string", "enum": ["none", "non_clinical_operational", "clinical_restricted"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "guardianUids": { "type": "array" },
+        "isMinorSubject": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "coordinatorApproved": { "type": "boolean" },
+        "functionalRestrictionsSummary": { "type": "string", "maxLength": 600 },
+        "payload": { "type": "object" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax03Code", "categoryId", "title", "status", "privacyTier", "clinicalRestrictionMode", "ownerUid", "isMinorSubject", "guardianConsentVerified", "coordinatorApproved", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "PhysicalConditioningRecordDoc": {
+      "title": "PhysicalConditioningRecordDoc",
+      "description": "Stage 4 (AX-04-001..AX-04-100) physical conditioning, strength, metabolic, speed, plyometrics, mobility, load individualization, sport libraries, gym, monitoring, and interdisciplinary coordination records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax04Code": { "type": "string", "maxLength": 24, "pattern": "^AX-04-[0-9]{3}$" },
+        "categoryId": { "type": "string", "enum": ["4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["staff_internal", "athlete_shared", "family_authorized", "interdisciplinary_clinical"] },
+        "clinicalRestrictionMode": { "type": "string", "enum": ["none", "non_clinical_operational", "clinical_restricted"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "guardianUids": { "type": "array" },
+        "isMinorSubject": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "coordinatorApproved": { "type": "boolean" },
+        "functionalRestrictionsSummary": { "type": "string", "maxLength": 600 },
+        "payload": { "type": "object" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax04Code", "categoryId", "title", "status", "privacyTier", "clinicalRestrictionMode", "ownerUid", "isMinorSubject", "guardianConsentVerified", "coordinatorApproved", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "KinesiologyRecordDoc": {
+      "title": "KinesiologyRecordDoc",
+      "description": "Stage 5 (AX-05-001..AX-05-100) kinesiology, rehabilitation, functional testing, body-region routes, return-to-sport, protected clinical documentation, interdisciplinary coordination, and service management records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax05Code": { "type": "string", "maxLength": 24, "pattern": "^AX-05-[0-9]{3}$" },
+        "categoryId": { "type": "string", "enum": ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["clinical_private", "clinical_authorized_team", "interdisciplinary_non_clinical", "athlete_shared", "family_authorized", "service_internal"] },
+        "clinicalProtectionLevel": { "type": "string", "enum": ["clinical_restricted", "non_clinical_operational", "service_admin"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "treatingClinicianUid": { "type": "string", "maxLength": 128 },
+        "authorizedClinicianUids": { "type": "array" },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "guardianUids": { "type": "array" },
+        "isMinorSubject": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "coordinatorApproved": { "type": "boolean" },
+        "isLocked": { "type": "boolean" },
+        "functionalRestrictionsSummary": { "type": "string", "maxLength": 600 },
+        "payload": { "type": "object" },
+        "versionHistory": { "type": "array" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax05Code", "categoryId", "title", "status", "privacyTier", "clinicalProtectionLevel", "ownerUid", "isMinorSubject", "guardianConsentVerified", "coordinatorApproved", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "NutritionRecordDoc": {
+      "title": "NutritionRecordDoc",
+      "description": "Stage 6 (AX-06-001..AX-06-100) sports nutrition, anthropometry, hydration, adherence, education, allergy operations, and consult office records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax06Code": { "type": "string", "maxLength": 24, "pattern": "^AX-06-[0-9]{3}$" },
+        "categoryId": { "type": "string", "enum": ["6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "discipline": { "type": "string", "maxLength": 120 },
+        "athleteId": { "type": "string", "maxLength": 128 },
+        "athleteName": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["nutrition_clinical_private", "nutrition_clinical_team", "operational_food_allergies", "athlete_shared", "family_authorized", "service_operations"] },
+        "protectionLevel": { "type": "string", "enum": ["strict_nutrition_clinical", "treating_nutritionist_scoped", "non_clinical_food_operations", "administrative_service"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "treatingClinicianUid": { "type": "string", "maxLength": 128 },
+        "authorizedClinicianUids": { "type": "array" },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "coordinatorApproved": { "type": "boolean" },
+        "foodDataSource": { "type": "string", "maxLength": 180 },
+        "validatedByName": { "type": "string", "maxLength": 140 },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "versionHistory": { "type": "array" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax06Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "coordinatorApproved", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "FoodOperationsRecordDoc": {
+      "title": "FoodOperationsRecordDoc",
+      "description": "Stage 7 (AX-07-001..AX-07-100) culinary recipes, dietary filters, institutional menus, local nutrition/yield calculators, consolidated purchasing, kitchen production, dining service, travel food kits, culinary education, and HACCP food quality records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax07Code": { "type": "string", "maxLength": 24, "pattern": "^AX-07-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["7.1", "7.2", "7.3", "7.4", "7.5", "7.6", "7.7", "7.8", "7.9", "7.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "discipline": { "type": "string", "maxLength": 120 },
+        "teamOrDelegation": { "type": "string", "maxLength": 120 },
+        "athleteId": { "type": "string", "maxLength": 128 },
+        "athleteName": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["special_diet_clinical_private", "nutrition_professional_team", "operational_food_allergies", "kitchen_operations", "athlete_shared", "family_authorized", "service_operations"] },
+        "protectionLevel": { "type": "string", "enum": ["strict_nutrition_clinical", "non_clinical_food_operations", "administrative_service"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "nutritionApproved": { "type": "boolean" },
+        "foodDataSource": { "type": "string", "maxLength": 200 },
+        "validatedByName": { "type": "string", "maxLength": 140 },
+        "photoReferenceUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https?://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "versionHistory": { "type": "array" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax07Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "nutritionApproved", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "GymOperationsRecordDoc": {
+      "title": "GymOperationsRecordDoc",
+      "description": "Stage 8 (AX-08-001..AX-08-100) gym business model, daily operations, capacity & congestion prediction, service quality, commercial CRM, plans & proration, multi-branch KPIs, staff control, retention cohorts, and executive closure records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax08Code": { "type": "string", "maxLength": 24, "pattern": "^AX-08-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["8.1", "8.2", "8.3", "8.4", "8.5", "8.6", "8.7", "8.8", "8.9", "8.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["owner_executive_private", "branch_management_team", "staff_hr_private", "commercial_team", "gym_operations", "member_shared", "public_cleanliness_display"] },
+        "protectionLevel": { "type": "string", "enum": ["strict_executive_finance", "strict_hr_staff", "commercial_crm", "operational_gym", "member_visible"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "leadershipApproved": { "type": "boolean" },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "photoReferenceUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax08Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "leadershipApproved", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "PersonalTrainingRecordDoc": {
+      "title": "PersonalTrainingRecordDoc",
+      "description": "Stage 9 (AX-09-001..AX-09-100) personal training onboarding, customized gym/home programs, 1-on-1 session tracking, floor exercise library, client progression, trainer scheduling, remote coaching, special populations, client education, and trainer professional development scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax09Code": { "type": "string", "maxLength": 24, "pattern": "^AX-09-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "9.8", "9.9", "9.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 140 },
+        "clientUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["trainer_client_shared", "trainer_private_library", "health_referral_restricted", "coach_development_private", "leadership_coaching_review", "member_self_report"] },
+        "protectionLevel": { "type": "string", "enum": ["client_coaching_shared", "trainer_private_notes", "health_referral_guarded", "coach_dev_scoped", "leadership_review"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "leadershipApproved": { "type": "boolean" },
+        "healthReferralRequired": { "type": "boolean" },
+        "healthReferralTarget": { "type": "string", "maxLength": 100 },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "photoReferenceUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax09Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "leadershipApproved", "healthReferralRequired", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "StudioClassRecordDoc": {
+      "title": "StudioClassRecordDoc",
+      "description": "Stage 10 (AX-10-001..AX-10-100) Pilates mat/reformer/Cadillac, Yoga/chair/breathing, indoor cycling blocks & bikes, functional group circuits, dance fitness 32-count choreo, instructor schedules/subs, participant levels/guides, studio layouts & props hygiene, special workshops/retreats, and studio profitability/retention records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax10Code": { "type": "string", "maxLength": 24, "pattern": "^AX-10-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["10.1", "10.2", "10.3", "10.4", "10.5", "10.6", "10.7", "10.8", "10.9", "10.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "participantId": { "type": "string", "maxLength": 128 },
+        "participantName": { "type": "string", "maxLength": 140 },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["studio_member_shared", "instructor_private_notes", "equipment_hygiene_ops", "coach_dev_scoped", "studio_leadership_private"] },
+        "protectionLevel": { "type": "string", "enum": ["studio_shared", "instructor_notes", "studio_ops_hygiene", "instructor_dev", "leadership_executive"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "leadershipApproved": { "type": "boolean" },
+        "healthReferralRequired": { "type": "boolean" },
+        "healthReferralTarget": { "type": "string", "maxLength": 100 },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax10Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "leadershipApproved", "healthReferralRequired", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "AcademicEducationRecordDoc": {
+      "title": "AcademicEducationRecordDoc",
+      "description": "Stage 11 (AX-11-001..AX-11-100) pedagogical planning, daily teacher ledger, competency assessment, student support, family custody & permissions, school coexistence, educational projects, tertiary correlativities, DUA inclusion PPI, and academic leadership governance scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax11Code": { "type": "string", "maxLength": 24, "pattern": "^AX-11-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9", "11.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["academic_student_shared", "teacher_pedagogical_notes", "family_guardian_scoped", "orientation_inclusion_restricted", "academic_leadership_private"] },
+        "protectionLevel": { "type": "string", "enum": ["academic_shared", "teacher_pedagogical", "family_scoped", "strict_orientation_inclusion", "leadership_executive"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "leadershipApproved": { "type": "boolean" },
+        "orientationReferralRequired": { "type": "boolean" },
+        "orientationReferralTarget": { "type": "string", "maxLength": 100 },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax11Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "leadershipApproved", "orientationReferralRequired", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "TrainingAcademyRecordDoc": {
+      "title": "TrainingAcademyRecordDoc",
+      "description": "Stage 12 (AX-12-001..AX-12-100) course design, cohort admission & waitlist, virtual classroom, competency assessment, practicums & simulations, tutoring & dropout prevention, verifiable credentials & anti-duplication, internal staff mandatory compliance, sports professional continuing education, and training center governance scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax12Code": { "type": "string", "maxLength": 24, "pattern": "^AX-12-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "courseCode": { "type": "string", "maxLength": 64 },
+        "cohortCode": { "type": "string", "maxLength": 64 },
+        "participantId": { "type": "string", "maxLength": 64 },
+        "participantName": { "type": "string", "maxLength": 140 },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "credentialCode": { "type": "string", "maxLength": 80 },
+        "credentialKind": { "type": "string", "enum": ["aprobacion_competencias", "constancia_asistencia", "microcredencial", "ninguno"] },
+        "credentialStatus": { "type": "string", "enum": ["Vigente", "Por Vencer", "Vencido", "Revocado", "Rectificada"] },
+        "expiresAtISO": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["training_participant_shared", "instructor_cohort_notes", "tutoring_dropout_restricted", "clinical_continuing_ed_restricted", "training_center_leadership_private"] },
+        "protectionLevel": { "type": "string", "enum": ["training_shared", "instructor_notes", "strict_tutoring_safeguarding", "clinical_professional_ed", "leadership_center_gov"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "leadershipApproved": { "type": "boolean" },
+        "clinicalSourceValidated": { "type": "boolean" },
+        "bibliographicSource": { "type": "string", "maxLength": 200 },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax12Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "leadershipApproved", "clinicalSourceValidated", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "ArtisticAcademyRecordDoc": {
+      "title": "ArtisticAcademyRecordDoc",
+      "description": "Stage 13 (AX-13-001..AX-13-100) dance & movement, music & instruments, singing & vocal technique, theatre & performing arts, visual arts workshops, auditions & private jury, rehearsals & cues, artistic wardrobe & restricted measurements, showcases & galas, and artistic direction pedagogy scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax13Code": { "type": "string", "maxLength": 24, "pattern": "^AX-13-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["13.1", "13.2", "13.3", "13.4", "13.5", "13.6", "13.7", "13.8", "13.9", "13.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "productionTitle": { "type": "string", "maxLength": 140 },
+        "castGroup": { "type": "string", "maxLength": 80 },
+        "artistId": { "type": "string", "maxLength": 64 },
+        "artistName": { "type": "string", "maxLength": 140 },
+        "artistUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": { "type": "string", "enum": ["artistic_participant_shared", "pedagogical_faculty_notes", "jury_deliberation_private", "wardrobe_measurements_restricted", "family_consent_image", "artistic_direction_private"] },
+        "protectionLevel": { "type": "string", "enum": ["STANDARD", "CONFIDENTIAL", "RESTRICTED"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "directionApproved": { "type": "boolean" },
+        "pedagogicalSourceValidated": { "type": "boolean" },
+        "bibliographicSource": { "type": "string", "maxLength": 200 },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax13Code", "categoryId", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "directionApproved", "pedagogicalSourceValidated", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "AquaticCenterRecordDoc": {
+      "title": "AquaticCenterRecordDoc",
+      "type": "object",
+      "description": "Stage 14 swimming school, lanes, training, pool safety, water quality, swim meets, special programs, aquatic staff, family safeguards, and complex operations records scoped by institutionId.",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ax14Code": { "type": "string", "pattern": "^AX-14-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "pattern": "^14\\.(10|[1-9])$" },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "basinName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": {
+          "type": "string",
+          "enum": ["aquatic_participant_shared", "instructor_safety_notes", "pool_safety_clinical_guarded", "water_quality_ops", "family_minor_safeguarding", "aquatic_direction_private"]
+        },
+        "protectionLevel": { "type": "string", "enum": ["STANDARD", "CONFIDENTIAL", "RESTRICTED"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "aptitudeClearanceVerified": { "type": "boolean" },
+        "aptitudeCertificateRef": { "type": "string", "maxLength": 160 },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax14Code", "categoryId", "basinName", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "MartialArtsRecordDoc": {
+      "title": "MartialArtsRecordDoc",
+      "type": "object",
+      "description": "Stage 15 martial arts, belt grades, technical repertoire, controlled combat safety, conditioning rounds, tournaments, dojo management, minor safeguards, instructor pathway, and martial culture records scoped by institutionId.",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ax15Code": { "type": "string", "pattern": "^AX-15-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "pattern": "^15\\.(10|[1-9])$" },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "tatamiZone": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": {
+          "type": "string",
+          "enum": ["combat_participant_shared", "instructor_technical_notes", "combat_safety_clinical_guarded", "dojo_facility_ops", "family_minor_safeguarding", "martial_direction_private"]
+        },
+        "protectionLevel": { "type": "string", "enum": ["STANDARD", "CONFIDENTIAL", "RESTRICTED"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "contactAuthorizedVerified": { "type": "boolean" },
+        "clinicalRestrictionActive": { "type": "boolean" },
+        "externalProfessionalSource": { "type": "string", "maxLength": 160 },
+        "restrictionUntilDate": { "type": "string", "maxLength": 32 },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax15Code", "categoryId", "tatamiZone", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "WellnessRecoveryRecordDoc": {
+      "title": "WellnessRecoveryRecordDoc",
+      "type": "object",
+      "description": "Stage 17 non-clinical massage therapy, recovery circuits, cryotherapy/thermotherapy protocols, cabin hygiene & environment, cosmetic allergy & contraindication declarations, minor safeguards, referrals to kinesiology, and wellness center analytics scoped by institutionId.",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ax17Code": { "type": "string", "pattern": "^AX-17-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "pattern": "^17\\.(10|[1-9])$" },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "cabinZone": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": {
+          "type": "string",
+          "enum": ["wellness_participant_shared", "therapist_session_notes", "wellness_safety_contraindications_guarded", "cabin_consumables_ops", "family_minor_safeguarding", "wellness_direction_private"]
+        },
+        "protectionLevel": { "type": "string", "enum": ["STANDARD", "CONFIDENTIAL", "RESTRICTED"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "modalityConsentVerified": { "type": "boolean" },
+        "protocolVerified": { "type": "boolean" },
+        "operatorCredentialVerified": { "type": "boolean" },
+        "hasDeclaredContraindication": { "type": "boolean" },
+        "declaredSource": { "type": "string", "maxLength": 180 },
+        "reviewedByOperator": { "type": "boolean" },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax17Code", "categoryId", "cabinZone", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "CampColonyRecordDoc": {
+      "title": "CampColonyRecordDoc",
+      "description": "Stage 20 (AX-20-001..AX-20-100) camps, summer colonies, outdoor routes, climate contingency, minor pickup custody, gear & first-aid kits, lodging/dining allergy-guarded menus, eco education without sensitive geodata, family comms, and season closure records scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ax20Code": { "type": "string", "maxLength": 24, "pattern": "^AX-20-(0[0-9]{2}|100)$" },
+        "categoryId": { "type": "string", "enum": ["20.1", "20.2", "20.3", "20.4", "20.5", "20.6", "20.7", "20.8", "20.9", "20.10"] },
+        "sedeName": { "type": "string", "maxLength": 120 },
+        "campZone": { "type": "string", "maxLength": 120 },
+        "disciplineOrService": { "type": "string", "maxLength": 120 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "turnOrProgram": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 120 },
+        "participantId": { "type": "string", "maxLength": 64 },
+        "participantName": { "type": "string", "maxLength": 140 },
+        "participantUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 64 },
+        "privacyTier": {
+          "type": "string",
+          "enum": ["camp_participant_shared", "camp_leader_notes", "camp_allergy_health_guarded", "camp_gear_safety_ops", "family_minor_safeguarding", "camp_direction_private"]
+        },
+        "protectionLevel": { "type": "string", "enum": ["STANDARD", "CONFIDENTIAL", "RESTRICTED"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isMinor": { "type": "boolean" },
+        "guardianVerified": { "type": "boolean" },
+        "guardianConsentVerified": { "type": "boolean" },
+        "outdoorActivityConsentVerified": { "type": "boolean" },
+        "pickupAuthorizedVerified": { "type": "boolean" },
+        "imageConsentVerified": { "type": "boolean" },
+        "travelCommConsentVerified": { "type": "boolean" },
+        "declaredSource": { "type": "string", "maxLength": 180 },
+        "professionalValidated": { "type": "boolean" },
+        "validatedByName": { "type": "string", "maxLength": 140 },
+        "sensitiveGeodataBlocked": { "type": "boolean" },
+        "mediaUrl": { "type": "string", "maxLength": 300, "pattern": "^(|https://.*)$" },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "versionNumber": { "type": "integer" },
+        "corrections": { "type": "array" },
+        "accessLogs": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ax20Code", "categoryId", "campZone", "status", "privacyTier", "protectionLevel", "ownerUid", "isMinor", "guardianVerified", "guardianConsentVerified", "isLocked", "payload", "history", "createdAt", "updatedAt"]
+    },
+    "UltraLiveConfigDoc": {
+      "title": "UltraLiveConfigDoc",
+      "description": "Published or draft live configuration document for Ultra Live App Editor 3.0 scoped either globally ('*') or to a specific institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["global", "institution"] },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "published", "scheduled"] },
+        "scheduledPublishAtISO": { "type": "string", "maxLength": 40 },
+        "payload": { "type": "object" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "scope", "institutionId", "version", "status", "payload", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "UltraVersionDoc": {
+      "title": "UltraVersionDoc",
+      "description": "Immutable version audit entry for Ultra Live App Editor 3.0 modifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "versionNumber": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 160 },
+        "scope": { "type": "string", "maxLength": 40 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "elementPath": { "type": "string", "maxLength": 160 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "beforeSummary": { "type": "string", "maxLength": 500 },
+        "afterSummary": { "type": "string", "maxLength": 500 },
+        "publishStatus": { "type": "string", "enum": ["draft", "published", "rolled_back", "scheduled"] },
+        "snapshotPayload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "versionNumber", "label", "scope", "elementPath", "actorUid", "actorName", "beforeSummary", "afterSummary", "publishStatus", "createdAt"]
+    },
+    "UltraBackupDoc": {
+      "title": "UltraBackupDoc",
+      "description": "Superadmin backup snapshot for global, institutional, or modular restore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "kind": { "type": "string", "enum": ["manual", "auto_pre_publish", "scheduled"] },
+        "scope": { "type": "string", "enum": ["global", "institution", "module"] },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "sizeBytes": { "type": "integer" },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "kind", "scope", "ownerUid", "sizeBytes", "payload", "createdAt"]
+    },
+    "UltraLockDoc": {
+      "title": "UltraLockDoc",
+      "description": "Simultaneous editor presence lock for Superadmin collaboration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "editorUid": { "type": "string", "maxLength": 128 },
+        "editorName": { "type": "string", "maxLength": 120 },
+        "sectionKey": { "type": "string", "maxLength": 80 },
+        "scopeKey": { "type": "string", "maxLength": 80 },
+        "expiresAtISO": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "editorUid", "editorName", "sectionKey", "scopeKey", "expiresAtISO", "updatedAt"]
+    },
+    "UltraDiagnosticDoc": {
+      "title": "UltraDiagnosticDoc",
+      "description": "Automated runtime and configuration diagnostic snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "overallStatus": { "type": "string", "enum": ["healthy", "attention", "critical"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "overallStatus", "ownerUid", "payload", "createdAt"]
+    },
+    "DynamicModuleRecordDoc": {
+      "title": "DynamicModuleRecordDoc",
+      "description": "Institution-isolated record created inside a dynamic No-Code Ultra Editor module.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 120 },
+        "subcategory": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "data": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "moduleId", "category", "ownerUid", "ownerName", "data", "createdAt", "updatedAt"]
+    },
+    "FacilityDoc": {
+      "title": "FacilityDoc",
+      "description": "Unified 2D/3D sports facility record scoped to an institution.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 140 },
+        "type": { "type": "string", "maxLength": 64 },
+        "discipline": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Disponible", "Ocupado", "Reservado", "Mantenimiento", "Fuera de servicio"] },
+        "capacity": { "type": "integer" },
+        "occupied": { "type": "integer" },
+        "location2D": { "type": "object" },
+        "location3D": { "type": "object" },
+        "model3D": { "type": "object" },
+        "configuration": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "name", "type", "status", "location2D", "location3D", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "FacilityAssetDoc": {
+      "title": "FacilityAssetDoc",
+      "description": "3D object or prop placed inside a sports complex.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "facilityId": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "assetType": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 140 },
+        "modelUrl": { "type": "string", "maxLength": 500 },
+        "position": { "type": "object" },
+        "rotation": { "type": "object" },
+        "scale": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "facilityId", "institutionId", "assetType", "position", "rotation", "scale", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "FacilityReservationDoc": {
+      "title": "FacilityReservationDoc",
+      "description": "Synchronized 2D/3D reservation slot for an institutional facility.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "facilityId": { "type": "string", "maxLength": 128 },
+        "facilityName": { "type": "string", "maxLength": 140 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 140 },
+        "activityTitle": { "type": "string", "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 16 },
+        "startTime": { "type": "string", "maxLength": 8 },
+        "endTime": { "type": "string", "maxLength": 8 },
+        "durationMin": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Confirmada", "En curso", "Pendiente", "Cancelada", "Finalizada"] },
+        "ownerUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "facilityId", "institutionId", "userId", "activityTitle", "date", "startTime", "endTime", "status", "ownerUid"]
+    },
+    "FacilityMaintenanceDoc": {
+      "title": "FacilityMaintenanceDoc",
+      "description": "Facility maintenance & inspection record synchronized with availability status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "facilityId": { "type": "string", "maxLength": 128 },
+        "facilityName": { "type": "string", "maxLength": 140 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "responsibleId": { "type": "string", "maxLength": 128 },
+        "responsibleName": { "type": "string", "maxLength": 140 },
+        "issueType": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["En condiciones", "Requiere revisión", "En mantenimiento", "Fuera de servicio"] },
+        "ownerUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "facilityId", "institutionId", "issueType", "description", "status", "ownerUid"]
+    },
+    "FacilityLayoutDoc": {
+      "title": "FacilityLayoutDoc",
+      "description": "Institutional 2D/3D complex layout, paths, green zones, and environment settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "worldWidthM": { "type": "number" },
+        "worldDepthM": { "type": "number" },
+        "version": { "type": "integer" },
+        "ownerUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "institutionId", "worldWidthM", "worldDepthM", "version", "ownerUid"]
+    },
+    "StrategicWorkspaceDoc": {
+      "title": "StrategicWorkspaceDoc",
+      "description": "Institutional, branch, department, or project strategic analysis and planning workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "scopeType": { "type": "string", "enum": ["institucion", "sede", "departamento", "proyecto"] },
+        "scopeId": { "type": "string", "maxLength": 128 },
+        "scopeName": { "type": "string", "maxLength": 160 },
+        "orgType": { "type": "string", "maxLength": 120 },
+        "horizon": { "type": "string", "enum": ["Anual", "Trienal", "Quinquenal"] },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Borrador", "En Revisión", "Aprobado", "Cerrado"] },
+        "isLocked": { "type": "boolean" },
+        "executiveSummary": { "type": "string", "maxLength": 6000 },
+        "conclusions": { "type": "string", "maxLength": 6000 },
+        "scenarioNotes": { "type": "string", "maxLength": 4000 },
+        "budgetTotalApproved": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 140 },
+        "approvedAtISO": { "type": "string", "maxLength": 64 },
+        "versionNumber": { "type": "integer" },
+        "toolSummaries": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "title", "scopeType", "scopeId", "scopeName", "horizon", "periodLabel", "status", "isLocked", "executiveSummary", "conclusions", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "StrategicRecordDoc": {
+      "title": "StrategicRecordDoc",
+      "description": "Unified strategic hub document for workspaces, 12-framework items, objectives, projects, tasks, KPIs, impact evaluations, scenarios, AI briefs, and granular permissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "docKind": { "type": "string", "enum": ["workspace", "tool_item", "objective", "project", "task", "kpi", "impact", "ai_brief", "scenario", "permission"] },
+        "toolId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "maxLength": 64 },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "workspaceId", "docKind", "toolId", "title", "status", "isLocked", "payload", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "InstitutionalAdminRecordDoc": {
+      "title": "InstitutionalAdminRecordDoc",
+      "description": "Institution-isolated record for Administración Institucional (identity, authorities, votes, regulations, seasons, custom roles, delegations, evaluations, accounts, agreements, services, security, risks, tasks, automations).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "recordKind": {
+          "type": "string",
+          "enum": [
+            "identity_profile", "authority", "governance_vote", "regulation", "regulation_acceptance",
+            "season", "custom_role", "role_delegation", "permission_audit", "staff_evaluation",
+            "finance_account", "payment_plan", "invoice_receipt", "quote_comparison", "supplier_eval",
+            "institutional_doc", "damage_report", "agreement", "member_service", "security_incident",
+            "risk_item", "responsibility_task", "automation_rule", "dashboard_prefs"
+          ]
+        },
+        "title": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "maxLength": 64 },
+        "isLocked": { "type": "boolean" },
+        "payload": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "recordKind", "title", "status", "isLocked", "payload", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "SplashScreenConfigDoc": {
+      "title": "SplashScreenConfigDoc",
+      "description": "Public startup branding, animation, and initialization behavior configuration governed exclusively by Superadmin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["splash_screen"] },
+        "payload": { "type": "object" },
+        "version": { "type": "integer" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "payload", "version", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "ConvocatoriaDoc": {
+      "title": "ConvocatoriaDoc",
+      "description": "Institution-isolated squad call-up document with tactical lineup, player confirmation map (memberRsvps), history, and WhatsApp sharing metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "linkedMatchId": { "type": "string", "maxLength": 128 },
+        "eventType": { "type": "string", "enum": ["Partido", "Torneo", "Entrenamiento especial"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "discipline": { "type": "string", "maxLength": 80 },
+        "localTeam": { "type": "string", "maxLength": 120 },
+        "visitorTeam": { "type": "string", "maxLength": 120 },
+        "dateISO": { "type": "string", "maxLength": 20 },
+        "dateLabel": { "type": "string", "maxLength": 64 },
+        "matchTime": { "type": "string", "maxLength": 16 },
+        "presentationTime": { "type": "string", "maxLength": 16 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "attire": { "type": "string", "maxLength": 80 },
+        "targetSquadSize": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Abierta", "Cerrada", "Finalizada"] },
+        "matchResult": { "type": "string", "maxLength": 120 },
+        "dtSummaryObservation": { "type": "string", "maxLength": 500 },
+        "whatsappGreeting": { "type": "string", "maxLength": 300 },
+        "whatsappImportantNote": { "type": "string", "maxLength": 300 },
+        "whatsappChecklist": { "type": "array" },
+        "players": { "type": "array" },
+        "memberRsvps": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "institutionId",
+        "ownerUid",
+        "ownerName",
+        "eventType",
+        "title",
+        "category",
+        "discipline",
+        "localTeam",
+        "visitorTeam",
+        "dateISO",
+        "dateLabel",
+        "matchTime",
+        "presentationTime",
+        "venue",
+        "attire",
+        "targetSquadSize",
+        "status",
+        "players",
+        "memberRsvps",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserHelpPrefs": {
+      "title": "UserHelpPrefs",
+      "description": "Per-user isolated contextual help and tutorial preferences scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prefs": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institutionId", "prefs", "updatedAt"]
+    },
+    "UserNotificationStateDoc": {
+      "title": "UserNotificationStateDoc",
+      "description": "Strictly per-user isolated notification inbox overrides (read, pinned, archived, snoozed, personalNote), personal reminders, rule overrides, and preferences stored inside the prefs envelope scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "institutionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prefs": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "institutionId", "prefs", "updatedAt"]
+    },
+    "HelpGlobalSettingsDoc": {
+      "title": "HelpGlobalSettingsDoc",
+      "description": "Global Superadmin settings for the Help Center (enabled state, disabled sections, authorized editors, allowed levels).",
+      "type": "object",
+      "properties": {
+        "globalEnabled": { "type": "boolean" },
+        "disabledSections": { "type": "array" },
+        "authorizedEditorEmails": { "type": "array" },
+        "allowedLevels": { "type": "array" },
+        "requireReviewOnModuleChange": { "type": "boolean" },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["globalEnabled", "disabledSections", "authorizedEditorEmails", "allowedLevels", "requireReviewOnModuleChange", "updatedAt"]
+    },
+    "HelpArticleDoc": {
+      "title": "HelpArticleDoc",
+      "description": "Curated or Admin-edited Help Center article following the A-O documentation ficha.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["area", "module", "screen", "function", "subfunction", "field", "button", "report", "config", "tool"] },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "moduleName": { "type": "string", "maxLength": 160 },
+        "areaId": { "type": "string", "maxLength": 128 },
+        "areaName": { "type": "string", "maxLength": 160 },
+        "screenName": { "type": "string", "maxLength": 160 },
+        "functionName": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 120 },
+        "systemLocation": { "type": "string", "maxLength": 240 },
+        "whatIsIt": { "type": "string", "maxLength": 1200 },
+        "whatIsItFor": { "type": "string", "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["published", "draft", "pending_review"] },
+        "version": { "type": "number" },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "kind", "moduleId", "areaId", "functionName", "status", "version", "updatedAt"]
+    },
+    "HelpTutorialDoc": {
+      "title": "HelpTutorialDoc",
+      "description": "Interactive guided walkthrough tutorial published in the Help Center.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "areaId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["published", "draft", "pending_review"] },
+        "steps": { "type": "array" },
+        "updatedAtISO": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "moduleId", "areaId", "status", "steps", "updatedAt"]
+    },
+    "HelpFeedbackDoc": {
+      "title": "HelpFeedbackDoc",
+      "description": "User helpfulness ratings, clarity scores, and documentation issue reports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "helpId": { "type": "string", "maxLength": 128 },
+        "articleTitle": { "type": "string", "maxLength": 200 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 64 },
+        "helpful": { "type": "boolean" },
+        "resolvedDoubt": { "type": "boolean" },
+        "clarityRating": { "type": "number" },
+        "issueType": { "type": "string", "enum": ["rating", "incorrect", "incomplete", "outdated"] },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "createdAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "helpId", "moduleId", "userId", "helpful", "issueType", "status", "createdAt"]
+    },
+    "HelpVersionDoc": {
+      "title": "HelpVersionDoc",
+      "description": "Immutable changelog history for Help Center articles and settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "helpId": { "type": "string", "maxLength": 128 },
+        "articleTitle": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "enum": ["create", "update", "publish", "unpublish", "mark_review", "settings"] },
+        "summary": { "type": "string", "maxLength": 600 },
+        "version": { "type": "number" },
+        "editorUid": { "type": "string", "maxLength": 128 },
+        "editorName": { "type": "string", "maxLength": 120 },
+        "createdAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "helpId", "action", "version", "editorUid", "createdAt"]
+    },
+    "HelpAnalyticsEventDoc": {
+      "title": "HelpAnalyticsEventDoc",
+      "description": "Privacy-safe Help Center interaction event owned by the reporting user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "helpId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "eventType": { "type": "string", "enum": ["view", "helpful", "not_helpful", "resolved", "tutorial_start"] },
+        "createdAtISO": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "helpId", "moduleId", "eventType", "createdAt"]
+    },
+    "BulkImportEquivalenceDoc": {
+      "title": "BulkImportEquivalenceDoc",
+      "description": "Institution-scoped saved mapping equivalence rules for the Global Intelligent Bulk Import System.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "recordType": { "type": "string", "enum": ["bulk_equivalence"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "maxLength": 48 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "recordType", "title", "status", "payload", "createdAt", "updatedAt"]
+    },
+    "BulkImportHistoryDoc": {
+      "title": "BulkImportHistoryDoc",
+      "description": "Immutable execution audit log for global intelligent bulk import jobs scoped by institutionId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "recordType": { "type": "string", "enum": ["bulk_history"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["completed", "completed_with_errors", "failed"] },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "institutionId", "ownerUid", "recordType", "title", "status", "payload", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/SplashScreenConfigDoc" },
+      "description": "Public startup branding and splash screen configuration (read-only for startup clients, writable exclusively by Superadmin)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private user account documents."
+    },
+    "/users_public/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public directory cards for authenticated users."
+    },
+    "/institution_codes/{code}": {
+      "schema": { "$ref": "#/entities/InstitutionCode" },
+      "description": "Exact-code lookup records for joining institutions."
+    },
+    "/institutions/{institutionId}": {
+      "schema": { "$ref": "#/entities/Institution" },
+      "description": "Multi-tenant sports club, gym, and academy records."
+    },
+    "/institutions/{institutionId}/memberships/{userId}": {
+      "schema": { "$ref": "#/entities/InstitutionMembership" },
+      "description": "RBAC memberships per institution."
+    },
+    "/institutions/{institutionId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/EmergencyAlert" },
+      "description": "Live emergency alerts synchronized across connected screens."
+    },
+    "/users/{userId}/chat_prefs/{institutionId}": {
+      "schema": { "$ref": "#/entities/ChatUserPrefs" },
+      "description": "Private user chat preferences per institution."
+    },
+    "/users/{userId}/feed_prefs/{institutionId}": {
+      "schema": { "$ref": "#/entities/FeedUserPrefs" },
+      "description": "Private user social feed preferences (saved/hidden posts) per institution."
+    },
+    "/institutions/{institutionId}/chat_conversations/{convId}": {
+      "schema": { "$ref": "#/entities/ChatConversation" },
+      "description": "Institutional chat channels, sector groups, and 1:1 conversations."
+    },
+    "/institutions/{institutionId}/chat_presence/{userId}": {
+      "schema": { "$ref": "#/entities/ChatPresence" },
+      "description": "Real-time user online presence and availability per institution."
+    },
+    "/institutions/{institutionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time institutional chat messages."
+    },
+    "/institutions/{institutionId}/feed_posts/{postId}": {
+      "schema": { "$ref": "#/entities/FeedPost" },
+      "description": "Facebook-style internal institutional news feed posts, polls, events, and communications."
+    },
+    "/institutions/{institutionId}/feed_stories/{storyId}": {
+      "schema": { "$ref": "#/entities/FeedStory" },
+      "description": "Ephemeral 24h institutional stories strip for Noticias Internas."
+    },
+    "/institutions/{institutionId}/module_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ModuleItem" },
+      "description": "Operational records across all 13 SportPro areas."
+    },
+    "/institutions/{institutionId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable institutional audit log entries."
+    },
+    "/institutions/{institutionId}/planning_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PlanningRecord" },
+      "description": "Planning system records (plans, periodization, sessions, assignments, executions, templates, history, permissions, shared exercises)."
+    },
+    "/institutions/{institutionId}/planning_media/{mediaId}": {
+      "schema": { "$ref": "#/entities/PlanningMediaAsset" },
+      "description": "Metadata and Firebase Storage references for planning multimedia assets."
+    },
+    "/global_exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/ExerciseRecord" },
+      "description": "Global Superadmin-curated multi-sport exercise library."
+    },
+    "/institutions/{institutionId}/exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/ExerciseRecord" },
+      "description": "Institutional and personal exercise library records."
+    },
+    "/institutions/{institutionId}/exerciseCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExerciseTaxonomyItem" },
+      "description": "Custom exercise categories."
+    },
+    "/institutions/{institutionId}/exerciseTags/{tagId}": {
+      "schema": { "$ref": "#/entities/ExerciseTaxonomyItem" },
+      "description": "Custom exercise tags."
+    },
+    "/institutions/{institutionId}/exerciseMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/ExerciseMediaMeta" },
+      "description": "Exercise multimedia metadata linking to Firebase Storage assets."
+    },
+    "/institutions/{institutionId}/exerciseVariants/{variantId}": {
+      "schema": { "$ref": "#/entities/ExerciseRelationDoc" },
+      "description": "Linked exercise variants and relationship mappings."
+    },
+    "/institutions/{institutionId}/exerciseProgressions/{progressionId}": {
+      "schema": { "$ref": "#/entities/ExerciseRelationDoc" },
+      "description": "Multi-path visual progression tree nodes and requirements."
+    },
+    "/institutions/{institutionId}/exerciseCollections/{collectionId}": {
+      "schema": { "$ref": "#/entities/ExerciseRelationDoc" },
+      "description": "Personal and institutional exercise collections."
+    },
+    "/institutions/{institutionId}/exerciseFavorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/ExerciseRelationDoc" },
+      "description": "User favorite exercise bookmarks."
+    },
+    "/institutions/{institutionId}/exerciseHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ExerciseHistoryDoc" },
+      "description": "Immutable audit/change log for exercise library actions."
+    },
+    "/institutions/{institutionId}/dailyWorkouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutDoc" },
+      "description": "SportPro Training Lab daily workout master documents."
+    },
+    "/institutions/{institutionId}/workoutBlocks/{blockDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Training Lab workout blocks."
+    },
+    "/institutions/{institutionId}/workoutExercises/{exerciseDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Training Lab workout exercise slots and adaptive parameters."
+    },
+    "/institutions/{institutionId}/workoutGroups/{groupDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Training Lab group splits and station rotations."
+    },
+    "/institutions/{institutionId}/workoutParticipants/{participantDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Assigned athletes and attendance states per workout."
+    },
+    "/institutions/{institutionId}/workoutMaterials/{materialDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Required equipment and materials inventory per workout."
+    },
+    "/institutions/{institutionId}/workoutMedia/{mediaDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutMediaMeta" },
+      "description": "Metadata linking Firebase Storage assets to workout targets."
+    },
+    "/institutions/{institutionId}/workoutTimers/{timerDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Configured workout timers, intervals, and station clocks."
+    },
+    "/institutions/{institutionId}/workoutExecution/{execDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Post-workout actual execution metrics and athlete RPE/load feedback."
+    },
+    "/institutions/{institutionId}/workoutTemplates/{templateDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Reusable personal and institutional Training Lab templates."
+    },
+    "/institutions/{institutionId}/workoutHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/WorkoutHistoryDoc" },
+      "description": "Immutable change & version log for Training Lab workouts."
+    },
+    "/institutions/{institutionId}/workoutDiagrams/{diagramDocId}": {
+      "schema": { "$ref": "#/entities/WorkoutComponentDoc" },
+      "description": "Tactical whiteboard drawings and court setups attached to workouts."
+    },
+    "/institutions/{institutionId}/sports/{sportId}": {
+      "schema": { "$ref": "#/entities/SportDisciplineDoc" },
+      "description": "Centralized institution sports / disciplines registry."
+    },
+    "/institutions/{institutionId}/disciplineCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/DisciplineCategoryDoc" },
+      "description": "Centralized authoritative sport categories synchronized across all SportPro modules."
+    },
+    "/institutions/{institutionId}/trainingAreas/{areaId}": {
+      "schema": { "$ref": "#/entities/TrainingAreaDoc" },
+      "description": "Customizable training areas and subareas synchronized across Categories, Exercises, Training Lab, and Planning."
+    },
+    "/institutions/{institutionId}/persons/{personId}": {
+      "schema": { "$ref": "#/entities/PersonCentral" },
+      "description": "Central deduplicated person registry per institution (directory-safe fields)."
+    },
+    "/institutions/{institutionId}/persons/{personId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PersonPrivateDossier" },
+      "description": "Isolated PII, minor protection data, and private document metadata."
+    },
+    "/institutions/{institutionId}/person_invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/PersonInvitation" },
+      "description": "Role-scoped invitations linked to institutionId and optional personId."
+    },
+    "/institutions/{institutionId}/join_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/JoinRequestDoc" },
+      "description": "Membership join requests with central person deduplication matching."
+    },
+    "/institutions/{institutionId}/family_links/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyLinkDoc" },
+      "description": "Registered parent/guardian profiles and minor dependent bindings."
+    },
+    "/institutions/{institutionId}/family_authorizations/{authId}": {
+      "schema": { "$ref": "#/entities/FamilyAuthorizationDoc" },
+      "description": "Signed digital minor authorizations scoped to guardianUid and staff."
+    },
+    "/institutions/{institutionId}/hr_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PersonSubmoduleRecord" },
+      "description": "Leadership-only HR staff dossiers, payrolls, shifts, and leaves linked to personId."
+    },
+    "/institutions/{institutionId}/contract_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PersonSubmoduleRecord" },
+      "description": "Leadership-only athlete/staff contracts and transfer operations linked to personId."
+    },
+    "/institutions/{institutionId}/scouting_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PersonSubmoduleRecord" },
+      "description": "Staff-only scouting prospects and tryout records linked to personId."
+    },
+    "/institutions/{institutionId}/clearance_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PersonSubmoduleRecord" },
+      "description": "Sports clearances and inter-club passes linked to personId."
+    },
+    "/institutions/{institutionId}/enrollment_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PersonSubmoduleRecord" },
+      "description": "Integral enrollment records, plans, and pre-registration leads linked to personId."
+    },
+    "/platform_org_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/PlatformOrgProfileOverride" },
+      "description": "Global Superadmin-curated AX-01-001..AX-01-100 profile states and labels."
+    },
+    "/users/{userId}/memberships/{institutionId}": {
+      "schema": { "$ref": "#/entities/InstitutionMembership" },
+      "description": "User-scoped multi-institution membership index allowing distinct roles per institution."
+    },
+    "/users/{userId}/visual_prefs/{institutionId}": {
+      "schema": { "$ref": "#/entities/VisualUserPrefs" },
+      "description": "Private per-user visual color palette, wallpaper, and card design preferences per institution."
+    },
+    "/institutions/{institutionId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/InstitutionBranchDoc" },
+      "description": "Branches, sedes, consultorios, or campuses under an institution."
+    },
+    "/institutions/{institutionId}/onboarding_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/OnboardingBatchDoc" },
+      "description": "Idempotent bulk onboarding execution ledger."
+    },
+    "/institutions/{institutionId}/clinical_intakes/{recordId}": {
+      "schema": { "$ref": "#/entities/ClinicalIntakeDoc" },
+      "description": "Health-role-restricted clinical, kinesic, nutritional, and psychological intake records."
+    },
+    "/platform_role_profiles/{roleCode}": {
+      "schema": { "$ref": "#/entities/PlatformRoleProfileOverride" },
+      "description": "Global Superadmin-curated AX-02-001..AX-02-100 institutional role states and labels."
+    },
+    "/institutions/{institutionId}/technical_coaching_records/{recordId}": {
+      "schema": { "$ref": "#/entities/TechnicalCoachingRecordDoc" },
+      "description": "Stage 3 (AX-03-001..AX-03-100) technical coaching, match analysis, and interdisciplinary coordination records."
+    },
+    "/institutions/{institutionId}/physical_conditioning_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PhysicalConditioningRecordDoc" },
+      "description": "Stage 4 (AX-04-001..AX-04-100) physical conditioning, S&C, gym, monitoring, and interdisciplinary records."
+    },
+    "/institutions/{institutionId}/kinesiology_records/{recordId}": {
+      "schema": { "$ref": "#/entities/KinesiologyRecordDoc" },
+      "description": "Stage 5 (AX-05-001..AX-05-100) kinesiology, rehabilitation, return-to-sport, protected clinical notes, and service management records."
+    },
+    "/institutions/{institutionId}/nutrition_records/{recordId}": {
+      "schema": { "$ref": "#/entities/NutritionRecordDoc" },
+      "description": "Stage 6 (AX-06-001..AX-06-100) sports nutrition, anthropometry, hydration, adherence, education, allergy operations, and consult office records."
+    },
+    "/institutions/{institutionId}/food_operations_records/{recordId}": {
+      "schema": { "$ref": "#/entities/FoodOperationsRecordDoc" },
+      "description": "Stage 7 (AX-07-001..AX-07-100) kitchen recipes, menus, local nutritional calculators, purchasing, production, dining, travel kits, culinary education, and HACCP food quality records."
+    },
+    "/institutions/{institutionId}/gym_operations_records/{recordId}": {
+      "schema": { "$ref": "#/entities/GymOperationsRecordDoc" },
+      "description": "Stage 8 (AX-08-001..AX-08-100) gym business model, daily operations, capacity & congestion, service quality, commercial CRM, plans & proration, multi-branch management, staff control, retention cohorts, and executive control records."
+    },
+    "/institutions/{institutionId}/personal_training_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PersonalTrainingRecordDoc" },
+      "description": "Stage 9 (AX-09-001..AX-09-100) personal training onboarding, personalized gym/home programs, 1-on-1 sessions, floor exercise library, client progression, trainer scheduling, remote coaching, special populations, client education, and coach professional development."
+    },
+    "/institutions/{institutionId}/studio_class_records/{recordId}": {
+      "schema": { "$ref": "#/entities/StudioClassRecordDoc" },
+      "description": "Stage 10 (AX-10-001..AX-10-100) group studio classes: Pilates, Yoga, Indoor Cycling, Group Functional Training, Dance Fitness, Instructor Scheduling, Participant Experience, Studio Rooms & Props, Special Workshops & Retreats, and Studio KPIs."
+    },
+    "/institutions/{institutionId}/academic_education_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AcademicEducationRecordDoc" },
+      "description": "Stage 11 (AX-11-001..AX-11-100) pedagogical organization, teacher daily work, assessment & trajectories, student support, family custody, coexistence, school projects, tertiary education, DUA inclusion, and academic leadership governance."
+    },
+    "/institutions/{institutionId}/training_academy_records/{recordId}": {
+      "schema": { "$ref": "#/entities/TrainingAcademyRecordDoc" },
+      "description": "Stage 12 (AX-12-001..AX-12-100) course design, admission & waitlist, virtual classroom, competency assessment, practicums & simulations, tutoring & dropout, verifiable credentials, internal staff compliance, continuing professional education, and training center KPIs."
+    },
+    "/institutions/{institutionId}/artistic_academy_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ArtisticAcademyRecordDoc" },
+      "description": "Stage 13 (AX-13-001..AX-13-100) dance, music, singing/vocal, theatre, visual arts workshops, auditions & private jury, rehearsals & production, artistic wardrobe measurements, showcases & galas, and artistic direction pedagogy records scoped by institutionId."
+    },
+    "/institutions/{institutionId}/aquatic_center_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AquaticCenterRecordDoc" },
+      "description": "Stage 14 (AX-14-001..AX-14-100) swimming school levels, lane maps, aquatic training, pool safety & lifeguard watch, water quality & chemistry, swim meets, special aquatic programs, aquatic staff credentials, minor family safeguards, and multi-basin complex operations scoped by institutionId."
+    },
+    "/institutions/{institutionId}/martial_arts_records/{recordId}": {
+      "schema": { "$ref": "#/entities/MartialArtsRecordDoc" },
+      "description": "Stage 15 (AX-15-001..AX-15-100) belt grades, technical repertoire, controlled combat safety & pairing, combat conditioning rounds, tournaments & weigh-in, age-grouped classes, dojo/tatami operations, minor contact/guardian safeguards, instructor pathway, and martial culture scoped by institutionId."
+    },
+    "/institutions/{institutionId}/wellness_recovery_records/{recordId}": {
+      "schema": { "$ref": "#/entities/WellnessRecoveryRecordDoc" },
+      "description": "Stage 17 (AX-17-001..AX-17-100) non-clinical massage therapy, physical recovery circuits, cryotherapy/thermotherapy protocols, cabin scheduling & hygiene, cosmetic allergy & contraindication declarations, minor safeguards, kinesiology referrals, and wellness center metrics scoped by institutionId."
+    },
+    "/institutions/{institutionId}/camp_colony_records/{recordId}": {
+      "schema": { "$ref": "#/entities/CampColonyRecordDoc" },
+      "description": "Stage 20 (AX-20-001..AX-20-100) camps, colonies, outdoor trails, climate contingency, minor pickup custody, gear & first-aid kits, lodging/dining allergy-guarded menus, eco education without sensitive geodata, family comms, and season closure records scoped by institutionId."
+    },
+    "/ultra_live_config/{configId}": {
+      "schema": { "$ref": "#/entities/UltraLiveConfigDoc" },
+      "description": "Superadmin-governed live configuration documents (global or institution-isolated) for Ultra Live App Editor 3.0."
+    },
+    "/ultra_versions/{versionId}": {
+      "schema": { "$ref": "#/entities/UltraVersionDoc" },
+      "description": "Immutable version change history for Ultra Live App Editor 3.0."
+    },
+    "/ultra_backups/{backupId}": {
+      "schema": { "$ref": "#/entities/UltraBackupDoc" },
+      "description": "Superadmin-exclusive manual, pre-publish, and scheduled configuration backups."
+    },
+    "/ultra_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/UltraLockDoc" },
+      "description": "Simultaneous editing locks for Superadmin coordination."
+    },
+    "/ultra_diagnostics/{reportId}": {
+      "schema": { "$ref": "#/entities/UltraDiagnosticDoc" },
+      "description": "Automated platform diagnostic reports and runtime health snapshots."
+    },
+    "/institutions/{institutionId}/dynamic_module_records/{recordId}": {
+      "schema": { "$ref": "#/entities/DynamicModuleRecordDoc" },
+      "description": "Institution-isolated records stored by Superadmin No-Code custom modules."
+    },
+    "/institutions/{institutionId}/facilities_pro/{docId}": {
+      "schema": { "$ref": "#/entities/FacilityDoc" },
+      "description": "Institution-isolated unified 2D/3D facilities, 3D assets, reservations, maintenance, and complex layouts."
+    },
+    "/institutions/{institutionId}/strategic_hub/{docId}": {
+      "schema": { "$ref": "#/entities/StrategicRecordDoc" },
+      "description": "Institution-isolated strategic workspaces, 12-framework items, objectives, projects, tasks, KPIs, impact evaluations, scenarios, AI briefs, and granular permissions (audit events recorded in immutable /institutions/{institutionId}/audit_logs)."
+    },
+    "/institutions/{institutionId}/institutional_admin/{recordId}": {
+      "schema": { "$ref": "#/entities/InstitutionalAdminRecordDoc" },
+      "description": "Institution-isolated institutional governance, authorities, regulations, seasons, RBAC roles/delegations, agreements, risks, tasks, and administrative records."
+    },
+    "/institutions/{institutionId}/convocatorias/{convocatoriaId}": {
+      "schema": { "$ref": "#/entities/ConvocatoriaDoc" },
+      "description": "Institution-isolated squad call-ups, player confirmations (UID-keyed memberRsvps), replacement tracking, and season match call-up history."
+    },
+    "/users/{userId}/help_prefs/{institutionId}": {
+      "schema": { "$ref": "#/entities/UserHelpPrefs" },
+      "description": "Per-user isolated contextual help and tutorial preferences scoped by institutionId."
+    },
+    "/users/{userId}/notification_state/{institutionId}": {
+      "schema": { "$ref": "#/entities/UserNotificationStateDoc" },
+      "description": "Per-user isolated notification overrides, private personal reminders, rule customizations, and DND/sound/digest preferences scoped by institutionId."
+    },
+    "/help_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/HelpGlobalSettingsDoc" },
+      "description": "Global Superadmin settings for the Help Center."
+    },
+    "/help_articles/{articleId}": {
+      "schema": { "$ref": "#/entities/HelpArticleDoc" },
+      "description": "Curated and CMS-edited Help Center fichas (A-O)."
+    },
+    "/help_tutorials/{tutorialId}": {
+      "schema": { "$ref": "#/entities/HelpTutorialDoc" },
+      "description": "Interactive guided tutorials."
+    },
+    "/help_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/HelpFeedbackDoc" },
+      "description": "User helpfulness feedback and error reports on Help Center entries."
+    },
+    "/help_versions/{versionId}": {
+      "schema": { "$ref": "#/entities/HelpVersionDoc" },
+      "description": "Immutable Help Center version history."
+    },
+    "/help_analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/HelpAnalyticsEventDoc" },
+      "description": "User-owned Help Center usage analytics events."
+    },
+    "/institutions/{institutionId}/bulk_import_equivalences/{ruleId}": {
+      "schema": { "$ref": "#/entities/BulkImportEquivalenceDoc" },
+      "description": "Institution-scoped saved catalog equivalence mappings for intelligent bulk imports."
+    },
+    "/institutions/{institutionId}/bulk_import_history/{jobId}": {
+      "schema": { "$ref": "#/entities/BulkImportHistoryDoc" },
+      "description": "Immutable institution-scoped execution ledger and audit trail for intelligent bulk imports."
+    }
+  }
+}

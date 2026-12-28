@@ -1,0 +1,1226 @@
+# SPORTPRO — RECONSTRUCCIÓN COMPLETA DE PIZARRA TÁCTICA PRO 2D/3D
+## CONCEPTO: SPORTPRO TACTICAL ARENA — 3D STADIUM SIMULATOR
+
+# OBJETIVO PRINCIPAL
+
+Quiero reconstruir completamente la función existente **Pizarra Táctica PRO 2D/3D** de SportPro y convertirla en una plataforma profesional de diseño, animación y simulación táctica deportiva.
+
+No quiero una pizarra tradicional con dibujos planos. Quiero una herramienta de última generación donde el entrenador pueda diseñar ejercicios, colocar jugadores tridimensionales sobre una cancha realista, indicar recorridos, programar movimientos y reproducir la simulación completa.
+
+El modo 3D debe tener una calidad visual inspirada en las imágenes de referencia adjuntas:
+
+- Estadio de fútbol tridimensional, con tribunas, iluminación, césped, arcos y profundidad visual.
+- Jugadores representados mediante modelos humanos 3D, similares al estilo de los modelos de la referencia.
+- Uniformes deportivos personalizables.
+- Cámara libre para desplazarse por toda la cancha.
+- Simulación de ejercicios con jugadores en movimiento.
+- Pelota tridimensional animada.
+- Trayectorias, flechas, recorridos y zonas tácticas.
+
+Quiero que el entrenador pueda observar el ejercicio desde arriba, desde los laterales, desde detrás de un arco, desde el centro del campo o desde cualquier posición que elija libremente.
+
+El sistema debe servir para fútbol y otras disciplinas deportivas. El fútbol será la primera configuración de referencia, pero la arquitectura debe permitir incorporar canchas y escenarios de otros deportes.
+
+**IMPORTANTE:** no quiero que se construya solamente una imagen o una maqueta visual. Todos los controles, herramientas, movimientos, guardados, jugadores, objetos y simulaciones deben tener funcionamiento real.
+
+# 1. IDENTIDAD VISUAL Y DISEÑO GENERAL
+
+Crear una interfaz completamente futurista, profesional y moderna.
+
+### Identidad de SportPro
+
+- Negro profundo.
+- Grafito oscuro.
+- Rojo neón.
+- Blanco para textos.
+- Iluminación roja sutil.
+- Paneles transparentes y oscuros.
+- Bordes tecnológicos.
+- Animaciones fluidas.
+- Iconografía profesional.
+- Efectos de profundidad.
+
+La cancha y el estadio deben ocupar la mayor parte de la pantalla.
+
+Los paneles de herramientas deben ser flotantes, compactos, reorganizables y desplegables para no tapar innecesariamente el campo de juego.
+
+Crear un espacio de trabajo que se sienta como un simulador táctico profesional.
+
+### Pantalla principal
+
+Al ingresar a Pizarra Táctica PRO, mostrar:
+
+- Crear nueva pizarra.
+- Abrir proyecto existente.
+- Proyectos recientes.
+- Ejercicios guardados.
+- Plantillas tácticas.
+- Simulaciones recientes.
+- Favoritos.
+- Importar proyecto.
+- Galería de escenarios.
+
+Cada proyecto debe poder tener nombre, disciplina, categoría, objetivo, responsable, fecha y descripción.
+
+# 2. SISTEMA DE MODOS 2D Y 3D
+
+Incorporar un selector destacado en la parte superior:
+
+**[ MODO 2D ] [ MODO 3D ]**
+
+Los dos modos deben estar completamente conectados.
+
+### Modo 2D
+
+Mantener una pizarra táctica tradicional mejorada:
+
+- Cancha desde vista superior.
+- Jugadores representados mediante fichas editables.
+- Equipo local y visitante.
+- Pelota.
+- Conos.
+- Arcos.
+- Flechas.
+- Líneas.
+- Zonas.
+- Recorridos.
+- Textos.
+- Formaciones.
+- Animaciones de movimientos.
+- Simulaciones.
+- Cronología de acciones.
+
+Permitir dibujar directamente sobre la cancha.
+
+### Modo 3D
+
+Crear un entorno tridimensional completo:
+
+- Estadio 3D.
+- Cancha con césped realista.
+- Líneas reglamentarias.
+- Arcos tridimensionales.
+- Redes.
+- Tribunas.
+- Iluminación.
+- Marcador.
+- Túneles de acceso.
+- Banco de suplentes.
+- Elementos del campo.
+- Jugadores 3D.
+- Balón 3D.
+
+No utilizar fichas planas en el modo 3D. Los jugadores deben visualizarse como modelos humanos tridimensionales con volumen, equipamiento deportivo y animaciones.
+
+### Sincronización entre modos
+
+Todo lo que se cree en 2D debe conservarse cuando se cambie a 3D y viceversa.
+
+Ejemplo:
+
+1. Coloco once jugadores en modo 2D.
+2. Configuro sus posiciones.
+3. Dibujo los movimientos.
+4. Cambio a modo 3D.
+5. Aparece el mismo equipo, con sus jugadores 3D, posiciones y trayectorias.
+
+El cambio de modo no debe borrar ni duplicar información.
+
+Utilizar un modelo de datos compartido para ambos modos.
+
+# 3. MODO 3D — ESTADIO TRIDIMENSIONAL
+
+Esta es una de las partes más importantes del proyecto.
+
+Crear un escenario 3D de fútbol con una presentación visual inspirada en el estadio de la imagen de referencia.
+
+### Características del estadio
+
+- Estadio completo en 3D.
+- Tribunas con múltiples sectores.
+- Gradas.
+- Asientos.
+- Pasillos.
+- Barandas.
+- Iluminación perimetral.
+- Reflectores.
+- Marcador electrónico.
+- Publicidad configurable.
+- Túneles.
+- Bancos de suplentes.
+- Campo de juego.
+- Arcos y redes.
+- Césped con textura realista.
+- Líneas reglamentarias.
+- Sombras.
+- Materiales realistas.
+- Profundidad y perspectiva.
+
+El estadio debe poder visualizarse desde cualquier ángulo.
+
+No copiar obligatoriamente la identidad de ningún club de la referencia. Crear un estadio configurable para que cada institución pueda utilizar su propia identidad visual.
+
+### Personalización del estadio
+
+Permitir configurar:
+
+- Nombre del estadio.
+- Escudo institucional.
+- Colores de tribunas.
+- Colores de asientos.
+- Cartelería.
+- Marcadores.
+- Publicidad.
+- Iluminación.
+- Tipo de césped.
+- Condiciones ambientales.
+- Hora del día.
+- Día o noche.
+
+Incluir diferentes ambientes:
+
+1. Estadio profesional.
+2. Cancha de entrenamiento.
+3. Complejo deportivo.
+4. Cancha reducida.
+5. Campo sin tribunas.
+6. Gimnasio o espacio cubierto, según disciplina.
+
+### Calidad gráfica
+
+Incorporar:
+
+- Texturas de alta calidad.
+- Sombras dinámicas.
+- Iluminación ambiental.
+- Reflejos cuando correspondan.
+- Césped con variaciones visuales.
+- Modelos 3D optimizados.
+- Distancia de dibujo configurable.
+
+Permitir alternar entre calidad gráfica alta, media y rendimiento.
+
+No sacrificar completamente la calidad de los jugadores al bajar la calidad gráfica: priorizar que sigan siendo modelos 3D.
+
+# 4. JUGADORES TOTALMENTE 3D
+
+Crear un sistema de jugadores tridimensionales.
+
+Cada jugador agregado a la cancha debe aparecer como un modelo humano 3D, no como una figura plana o un círculo.
+
+### Modelos de jugadores
+
+Utilizar personajes 3D con:
+
+- Cabeza.
+- Cuerpo.
+- Brazos.
+- Piernas.
+- Pies.
+- Botines.
+- Medias.
+- Pantalón deportivo.
+- Camiseta.
+- Uniforme.
+
+Los modelos deben tener proporciones naturales y articulaciones preparadas para animaciones deportivas.
+
+Incorporar modelos con rigging y sistema de animación esquelética.
+
+### Biblioteca de jugadores 3D
+
+Crear una biblioteca visual de modelos para seleccionar.
+
+Permitir:
+
+- Elegir modelo.
+- Cambiar uniforme.
+- Cambiar colores.
+- Agregar número.
+- Agregar nombre.
+- Seleccionar posición.
+- Seleccionar equipo.
+- Cambiar apariencia del equipamiento.
+- Guardar configuraciones de jugadores.
+
+El entrenador debe poder crear equipos personalizados.
+
+### Uniformes
+
+Permitir crear equipaciones:
+
+- Equipo A.
+- Equipo B.
+- Equipo visitante.
+- Arquero.
+- Entrenamiento.
+- Uniforme personalizado.
+
+Configurar:
+
+- Camiseta.
+- Pantalón.
+- Medias.
+- Colores.
+- Número.
+- Escudo.
+- Detalles visuales.
+
+Cada equipo debe tener su propia identidad.
+
+### Posiciones de los jugadores
+
+Al agregar jugadores, permitir seleccionar:
+
+- Arquero.
+- Defensor central.
+- Lateral derecho.
+- Lateral izquierdo.
+- Mediocampista defensivo.
+- Mediocampista central.
+- Mediocampista ofensivo.
+- Extremo.
+- Delantero.
+- Posición personalizada.
+
+También permitir cambiar las posiciones libremente.
+
+### Jugadores de distintos equipos
+
+Mostrar los equipos mediante colores diferentes y permitir configurar colores personalizados.
+
+Cada jugador debe ser seleccionable individualmente.
+
+Al seleccionarlo, mostrar:
+
+- Nombre.
+- Número.
+- Posición.
+- Equipo.
+- Coordenadas en cancha.
+- Orientación.
+- Acciones disponibles.
+- Animación asignada.
+
+# 5. MOVIMIENTO Y ANIMACIONES DE LOS JUGADORES
+
+Incorporar un catálogo de animaciones deportivas.
+
+Los jugadores deben poder:
+
+- Permanecer quietos.
+- Caminar.
+- Correr.
+- Esprintar.
+- Girar.
+- Cambiar de dirección.
+- Frenar.
+- Acelerar.
+- Recibir.
+- Pasar.
+- Conducir.
+- Patear.
+- Rematar.
+- Saltar.
+- Marcar.
+- Desmarcarse.
+- Retroceder.
+- Avanzar.
+- Cambiar de posición.
+
+Las animaciones deben estar vinculadas a un sistema esquelético para que el movimiento resulte natural.
+
+Cada acción debe poder seleccionarse y modificarse dentro de la línea de tiempo.
+
+### Movimiento individual
+
+Seleccionar un jugador y definir:
+
+- Punto inicial.
+- Punto final.
+- Dirección.
+- Orientación corporal.
+- Velocidad.
+- Tiempo de inicio.
+- Duración.
+- Tipo de movimiento.
+- Acción final.
+
+Permitir crear recorridos con múltiples puntos intermedios.
+
+### Movimiento grupal
+
+Permitir seleccionar varios jugadores y configurar:
+
+- Movimiento conjunto.
+- Desplazamiento de líneas.
+- Avance defensivo.
+- Retroceso.
+- Basculación.
+- Presión.
+- Coberturas.
+- Desmarques.
+- Rotaciones.
+- Movimientos coordinados.
+
+Poder mover a todo un grupo sin tener que configurar los jugadores uno por uno.
+
+# 6. CÁMARA LIBRE — FREE CAMERA 3D
+
+Quiero que el entrenador pueda desplazarse libremente por todo el escenario 3D.
+
+No quiero una cámara fija ni limitada únicamente a la vista aérea.
+
+Crear un sistema de cámara libre con controles completos.
+
+### Controles de cámara
+
+Permitir:
+
+- Girar cámara.
+- Rotar horizontalmente.
+- Rotar verticalmente.
+- Acercar.
+- Alejar.
+- Mover hacia adelante.
+- Mover hacia atrás.
+- Desplazar lateralmente.
+- Subir.
+- Bajar.
+- Observar desde cualquier ángulo.
+- Centrar cámara.
+- Restablecer posición.
+
+La cámara debe poder desplazarse por toda la cancha y alrededor del campo, sin quedar obligatoriamente fija en el centro.
+
+Permitir observar sectores del estadio, jugadores, arcos y recorridos desde diferentes alturas.
+
+### Controles con mouse
+
+- Botón izquierdo: seleccionar objetos o jugadores.
+- Botón derecho presionado: rotar la cámara.
+- Rueda: zoom.
+- Teclas configurables: desplazamiento.
+- Combinaciones de teclado: movimiento horizontal y vertical.
+
+### Controles adicionales
+
+Crear una pequeña interfaz flotante de cámara con controles direccionales.
+
+Agregar botones para:
+
+- Vista libre.
+- Vista aérea.
+- Vista lateral.
+- Vista frontal.
+- Vista desde el arco.
+- Vista desde el mediocampo.
+- Vista de entrenador.
+- Vista de jugador.
+- Seguimiento del balón.
+- Seguimiento de jugador seleccionado.
+- Vista cinematográfica.
+
+### Guardar cámaras
+
+Permitir guardar posiciones de cámara favoritas.
+
+Ejemplo:
+
+- Cámara 1: Vista general.
+- Cámara 2: Defensa.
+- Cámara 3: Ataque.
+- Cámara 4: Área rival.
+- Cámara 5: Vista aérea.
+
+El entrenador debe poder cambiar entre cámaras sin interrumpir la simulación.
+
+# 7. OBJETOS TÁCTICOS 3D
+
+Crear un panel lateral de elementos que se puedan agregar directamente al campo.
+
+### Elementos disponibles
+
+- Jugadores.
+- Pelotas.
+- Conos.
+- Vallas.
+- Escaleras de coordinación.
+- Aros.
+- Dummies.
+- Maniquíes defensivos.
+- Arcos móviles.
+- Miniarcos.
+- Barreras.
+- Estacas.
+- Zonas marcadas.
+- Líneas.
+- Flechas.
+- Marcadores.
+- Textos.
+- Elementos personalizados.
+
+Los objetos que sean físicos deben mostrarse en 3D cuando se trabaja en modo 3D.
+
+Permitir:
+
+- Arrastrar y soltar.
+- Rotar.
+- Escalar.
+- Cambiar color.
+- Duplicar.
+- Eliminar.
+- Bloquear.
+- Agrupar.
+- Mover.
+- Guardar como plantilla.
+
+Agregar detección de selección y herramientas de alineación para colocar elementos con precisión.
+
+# 8. PELOTA 3D Y TRAYECTORIAS
+
+Crear una pelota tridimensional con movimiento animado.
+
+Permitir:
+
+- Colocarla en cualquier punto.
+- Seleccionar jugador que inicia la acción.
+- Seleccionar destinatario.
+- Dibujar trayectoria.
+- Programar pases.
+- Programar remates.
+- Programar cambios de orientación.
+- Programar conducciones.
+- Programar desplazamientos.
+- Controlar la velocidad.
+- Controlar la duración.
+- Configurar el momento de contacto.
+
+### Trayectorias
+
+Mostrar líneas animadas para indicar:
+
+- Pase.
+- Conducción.
+- Remate.
+- Desplazamiento.
+- Movimiento sin pelota.
+- Movimiento defensivo.
+
+Diferenciar los tipos de trayectoria mediante colores, estilos de línea y símbolos.
+
+Permitir que el entrenador modifique puntos intermedios y la altura de una trayectoria cuando corresponda.
+
+La pelota debe poder trasladarse mediante animación y mantener sincronización temporal con los jugadores.
+
+# 9. EDITOR DE EJERCICIOS TÁCTICOS
+
+Crear un constructor profesional de ejercicios.
+
+Cada ejercicio debe poder tener:
+
+- Nombre.
+- Disciplina.
+- Categoría.
+- Objetivo.
+- Descripción.
+- Cantidad de jugadores.
+- Organización.
+- Duración.
+- Intensidad.
+- Materiales.
+- Dimensiones del espacio.
+- Indicaciones.
+- Reglas.
+- Variantes.
+- Progresiones.
+- Observaciones.
+
+Permitir crear ejercicios desde cero o utilizar plantillas.
+
+### Herramientas de edición
+
+- Seleccionar.
+- Mover.
+- Rotar.
+- Escalar.
+- Dibujar.
+- Crear flechas.
+- Crear recorridos.
+- Crear zonas.
+- Agregar textos.
+- Crear líneas.
+- Duplicar objetos.
+- Agrupar.
+- Desagrupar.
+- Deshacer.
+- Rehacer.
+- Borrar.
+- Bloquear elementos.
+
+### Zonas tácticas
+
+Permitir dibujar zonas mediante figuras:
+
+- Rectángulo.
+- Círculo.
+- Polígono.
+- Zona libre.
+- Área personalizada.
+
+Configurar:
+
+- Color.
+- Transparencia.
+- Nombre.
+- Descripción.
+- Límites.
+- Equipo asociado.
+
+# 10. SIMULADOR DE EJERCICIOS — PLAYBACK ENGINE
+
+Esta función debe ser central en la reconstrucción.
+
+Quiero poder diseñar el ejercicio y después presionar un botón para reproducirlo en tiempo real dentro del estadio 3D.
+
+Agregar un panel de simulación con:
+
+- Reproducir.
+- Pausar.
+- Continuar.
+- Reiniciar.
+- Avance de un paso.
+- Retroceso de un paso.
+- Avance rápido.
+- Velocidad de reproducción.
+- Línea de tiempo.
+- Tiempo actual.
+- Duración total.
+
+### Velocidades
+
+Permitir:
+
+- 0,25x.
+- 0,5x.
+- 0,75x.
+- 1x.
+- 1,5x.
+- 2x.
+- 4x.
+
+### Línea de tiempo
+
+Crear una línea de tiempo visual donde aparezcan los eventos:
+
+- Inicio.
+- Movimiento del jugador.
+- Pase.
+- Recepción.
+- Conducción.
+- Remate.
+- Cambio de posición.
+- Acción defensiva.
+- Finalización.
+
+Cada evento debe poder editarse.
+
+Permitir mover los eventos en la línea de tiempo para modificar el momento de ejecución.
+
+### Programación de movimientos
+
+Crear un editor temporal para cada jugador.
+
+Ejemplo:
+
+Jugador 7:
+- Segundo 0: posición inicial.
+- Segundo 2: inicia carrera.
+- Segundo 4: cambia de dirección.
+- Segundo 6: recibe la pelota.
+- Segundo 8: realiza un pase.
+- Segundo 10: continúa su recorrido.
+
+El entrenador debe poder definir puntos y acciones intermedias.
+
+### Sincronización
+
+Todos los jugadores, objetos y pelota deben utilizar el mismo reloj de simulación.
+
+Al pausar, todos deben detenerse en el instante correspondiente.
+
+Al avanzar o retroceder, se debe poder reconstruir el estado visual de la simulación.
+
+No utilizar animaciones independientes que se desincronicen.
+
+La reproducción debe ser determinista: al volver al inicio y reproducir nuevamente, el ejercicio debe repetir la misma secuencia.
+
+### Simulación grupal
+
+Permitir ejecutar:
+
+- Movimientos individuales.
+- Movimientos de varios jugadores.
+- Ejercicios por grupos.
+- Circuitos.
+- Ataques organizados.
+- Transiciones.
+- Acciones ofensivas.
+- Acciones defensivas.
+- Juegos reducidos.
+
+Los movimientos deben poder reproducirse en 2D y 3D.
+
+# 11. ANÁLISIS TÁCTICO Y VISUALIZACIONES
+
+Incorporar herramientas de análisis que puedan activarse y desactivarse.
+
+### Capas visuales
+
+- Trayectorias.
+- Zonas.
+- Líneas.
+- Movimientos.
+- Distancias.
+- Posiciones iniciales.
+- Posiciones finales.
+- Referencias.
+- Nombres.
+- Números.
+- Áreas de influencia.
+- Recorridos de pelota.
+- Eventos.
+
+### Análisis del ejercicio
+
+Mostrar información calculada a partir de los movimientos configurados:
+
+- Distancia recorrida por jugador.
+- Tiempo de desplazamiento.
+- Velocidad programada.
+- Cantidad de movimientos.
+- Cantidad de pases.
+- Cantidad de finalizaciones.
+- Tiempo de posesión configurado.
+- Duración de fases.
+- Distancia entre jugadores.
+- Distribución de posiciones.
+
+Diferenciar claramente los datos programados de las mediciones reales. No presentar como mediciones reales los valores que solamente se calcularon a partir de trayectorias dibujadas.
+
+### Mapas y zonas de ocupación
+
+Permitir mostrar una representación de:
+
+- Zonas de ocupación.
+- Recorridos.
+- Sectores de concentración de jugadores.
+- Zonas de circulación.
+- Espacios libres.
+- Zonas de presión.
+
+# 12. SISTEMA DE FORMACIONES Y EQUIPOS
+
+Crear un panel para seleccionar formaciones.
+
+Ejemplos:
+
+- 4-4-2.
+- 4-3-3.
+- 4-2-3-1.
+- 3-5-2.
+- 3-4-3.
+- 5-3-2.
+- Formación personalizada.
+
+Permitir:
+
+- Colocar jugadores automáticamente.
+- Cambiar posiciones.
+- Guardar formaciones.
+- Duplicar equipos.
+- Cambiar uniformes.
+- Agregar suplentes.
+- Configurar arqueros.
+- Cambiar cantidad de jugadores.
+- Crear equipos de distintas cantidades.
+
+También permitir guardar formaciones como plantillas.
+
+# 13. HERRAMIENTAS PARA EL ENTRENADOR
+
+Agregar un panel con funciones rápidas:
+
+- Añadir jugador.
+- Añadir pelota.
+- Añadir cono.
+- Añadir arco.
+- Añadir zona.
+- Añadir flecha.
+- Añadir texto.
+- Dibujar recorrido.
+- Crear circuito.
+- Crear ejercicio.
+- Guardar plantilla.
+- Iniciar simulación.
+- Capturar imagen.
+- Grabar simulación.
+
+Incorporar también:
+
+- Cronómetro.
+- Temporizador.
+- Reglas y medidas.
+- Cuadrícula de alineación.
+- Ajuste magnético de posiciones.
+- Historial de acciones.
+- Deshacer y rehacer.
+- Copiar y pegar.
+- Selección múltiple.
+
+# 14. GRABACIÓN Y EXPORTACIÓN
+
+Permitir exportar el resultado del trabajo.
+
+### Exportaciones
+
+- Imagen PNG.
+- Imagen JPG.
+- PDF.
+- Documento Word.
+- Proyecto editable.
+- Video de simulación MP4, cuando el navegador y la implementación lo permitan.
+- GIF animado, cuando sea técnicamente viable.
+
+Permitir seleccionar:
+
+- Vista 2D.
+- Vista 3D.
+- Cámara utilizada.
+- Duración.
+- Calidad.
+- Resolución.
+- Capas visibles.
+- Información del ejercicio.
+
+Los documentos deben poder incluir:
+
+- Escudo.
+- Institución.
+- Disciplina.
+- Categoría.
+- Nombre del ejercicio.
+- Objetivo.
+- Descripción.
+- Materiales.
+- Organización.
+- Imágenes.
+- Diagramas.
+- Indicaciones.
+- Duración.
+
+### Capturas
+
+Agregar un botón de captura que permita guardar la vista actual del escenario 3D.
+
+También permitir guardar capturas desde diferentes cámaras.
+
+# 15. INTEGRACIÓN CON LA BIBLIOTECA DE EJERCICIOS
+
+Pizarra Táctica PRO debe estar conectada con la Biblioteca de Ejercicios & Progresión existente.
+
+Al guardar un ejercicio en la pizarra, permitir:
+
+- Guardar en biblioteca.
+- Vincular con una categoría.
+- Vincular con un área.
+- Agregar descripción.
+- Agregar objetivos.
+- Adjuntar imágenes.
+- Guardar variantes.
+- Guardar progresiones.
+
+Al seleccionar un ejercicio de la biblioteca, permitir abrirlo directamente en Pizarra Táctica PRO y modificar su representación táctica sin alterar el registro original, salvo que el usuario decida guardar expresamente una nueva versión.
+
+# 16. INTEGRACIÓN CON TRAINING LAB
+
+Permitir importar ejercicios de la pizarra al módulo Crear Nuevo Entrenamiento.
+
+Ejemplo:
+
+1. Creo un ejercicio táctico en Pizarra PRO.
+2. Lo guardo en la biblioteca.
+3. Ingreso a Training Lab.
+4. Selecciono la categoría.
+5. Agrego el ejercicio desde la biblioteca.
+6. El entrenamiento incluye su diagrama, sus indicaciones y la posibilidad de consultar su simulación.
+
+También permitir adjuntar la simulación 3D como recurso de demostración.
+
+# 17. INTEGRACIÓN CON PLANIFICACIÓN DE ENTRENAMIENTOS
+
+Permitir asociar ejercicios y pizarras a las sesiones planificadas.
+
+Cada sesión podrá incluir:
+
+- Diagrama táctico.
+- Ejercicio 2D.
+- Simulación 3D.
+- Video de demostración.
+- Materiales.
+- Objetivos.
+- Duración.
+
+Al abrir una sesión desde Planificación, permitir consultar directamente la pizarra vinculada.
+
+# 18. INTEGRACIÓN CON CATEGORÍAS POR DISCIPLINA
+
+Utilizar la estructura centralizada de Categorías por Disciplina de SportPro.
+
+Al crear un proyecto o ejercicio, seleccionar:
+
+- Institución.
+- Disciplina.
+- Categoría.
+- Equipo o grupo.
+- Área de trabajo.
+
+Las categorías deben provenir de la función central existente.
+
+Ejemplo:
+
+Fútbol → 2018 → Técnica → Ejercicio de circulación.
+
+No crear categorías independientes dentro de Pizarra Táctica PRO.
+
+La pizarra debe consultar las categorías existentes y utilizar sus identificadores originales.
+
+# 19. SISTEMA MULTIDEPORTE
+
+Aunque la primera experiencia 3D será de fútbol, preparar la arquitectura para más disciplinas.
+
+Permitir incorporar escenarios deportivos configurables:
+
+- Fútbol.
+- Futsal.
+- Básquet.
+- Vóley.
+- Handball.
+- Rugby.
+- Hockey.
+- Tenis.
+- Atletismo.
+- Gimnasia.
+- Otros deportes.
+
+Cada disciplina debe tener:
+
+- Su campo o escenario.
+- Sus dimensiones.
+- Sus elementos.
+- Sus posiciones.
+- Sus herramientas.
+- Sus reglas de representación.
+- Sus modelos y animaciones disponibles.
+
+No mostrar herramientas específicas de fútbol cuando el usuario está utilizando otra disciplina.
+
+# 20. EXPERIENCIA DE USUARIO Y DISTRIBUCIÓN DE PANTALLA
+
+Diseñar una interfaz de escritorio con el escenario como elemento principal.
+
+### Barra superior
+
+- Logo SportPro.
+- Nombre del proyecto.
+- Selector 2D/3D.
+- Vista.
+- Simulación.
+- Análisis.
+- Guardar.
+- Deshacer.
+- Rehacer.
+- Exportar.
+- Perfil del usuario.
+
+### Barra lateral izquierda
+
+Herramientas para agregar:
+
+- Jugadores.
+- Pelota.
+- Conos.
+- Arcos.
+- Vallas.
+- Zonas.
+- Flechas.
+- Líneas.
+- Textos.
+- Dibujos.
+- Objetos.
+
+### Panel lateral derecho
+
+Pestañas:
+
+- Jugadores.
+- Equipos.
+- Objetos.
+- Capas.
+- Propiedades.
+- Configuración.
+
+Permitir minimizar el panel para ampliar el estadio.
+
+### Parte inferior
+
+Panel de reproducción:
+
+- Línea de tiempo.
+- Reproducir.
+- Pausar.
+- Reiniciar.
+- Velocidad.
+- Tiempo actual.
+- Duración total.
+- Eventos.
+- Capas animadas.
+
+### Panel flotante de cámara
+
+Mostrar controles para:
+
+- Rotación.
+- Desplazamiento.
+- Zoom.
+- Altura.
+- Cámaras guardadas.
+
+Todos los paneles deben ser configurables y adaptarse al tamaño de la pantalla.
+
+# 21. ARQUITECTURA TÉCNICA Y RENDIMIENTO
+
+Antes de implementar, revisar la tecnología actual de SportPro y reutilizar sus componentes y servicios.
+
+Para el escenario 3D, evaluar el motor apropiado según el stack existente, por ejemplo:
+
+- Three.js.
+- React Three Fiber.
+- Babylon.js.
+
+Elegir una única solución integrada con el proyecto actual. No incorporar varios motores para realizar la misma tarea.
+
+### Modelos 3D
+
+Utilizar modelos optimizados en formatos adecuados, por ejemplo GLB/GLTF, con:
+
+- Mallas.
+- Texturas.
+- Materiales.
+- Rigging.
+- Animaciones.
+- Niveles de detalle cuando resulte necesario.
+
+Los modelos humanos deben contar con animaciones reutilizables y ser cargados una sola vez cuando sea posible.
+
+No reemplazar los jugadores 3D por imágenes planas.
+
+### Rendimiento
+
+Implementar:
+
+- Carga progresiva de escenarios.
+- Carga diferida de modelos.
+- Reutilización de recursos.
+- Instanciación de objetos repetidos cuando corresponda.
+- Gestión de memoria.
+- Liberación de recursos al cerrar proyectos.
+- Calidad gráfica adaptable.
+- Control de FPS.
+- Manejo de errores de carga.
+- Pantallas de carga.
+- Recuperación ante fallos.
+
+El modo 3D debe tener una alternativa de rendimiento para equipos menos potentes.
+
+En dispositivos que no puedan ejecutar el estadio completo, conservar un escenario 3D simplificado y funcional, sin sustituirlo por una imagen estática.
+
+### Persistencia
+
+Guardar los proyectos y sus configuraciones de forma persistente.
+
+Si se utiliza Firebase:
+
+- Firestore para metadatos, configuraciones, posiciones, trayectorias, eventos y relaciones.
+- Firebase Storage para modelos, archivos, imágenes y videos compatibles.
+- Mantener las reglas de acceso por institución.
+- No almacenar archivos 3D pesados directamente dentro de documentos Firestore.
+
+# 22. BASE DE DATOS Y ESTRUCTURA DE PROYECTOS
+
+Revisar las colecciones y servicios actuales antes de crear nuevos.
+
+Adaptar la estructura existente o incorporar entidades equivalentes a:
+
+- TacticalProjects.
+- TacticalScenes.
+- TacticalTeams.
+- TacticalPlayers.
+- TacticalObjects.
+- TacticalPlayerMovements.
+- TacticalBallMovements.
+- TacticalTrajectories.
+- TacticalEvents.
+- TacticalTimelines.
+- TacticalCameras.
+- TacticalLayers.
+- TacticalSimulations.
+- TacticalTemplates.
+- TacticalMedia.
+- TacticalExports.
+- TacticalHistory.
+
+Cada proyecto debe vincularse con:
+
+- institutionId.
+- sportId.
+- categoryId.
+- teamId.
+- creatorId.
+- projectId.
+
+Cada jugador debe tener un identificador propio dentro del proyecto y una referencia a su modelo 3D y configuración visual.
+
+Guardar los eventos con tiempos y posiciones para poder reconstruir la simulación.
+
+No guardar solamente el resultado visual de la escena. Guardar la información estructurada necesaria para volver a editarla.
+
+# 23. GUARDADO, VERSIONES E HISTORIAL
+
+Implementar:
+
+- Autoguardado.
+- Guardado manual.
+- Guardado de borradores.
+- Recuperación de proyectos.
+- Historial.
+- Duplicación.
+- Plantillas.
+- Versiones.
+- Restauración de versiones.
+
+Cada cambio importante debe poder recuperarse cuando corresponda.
+
+Al cerrar el editor, no perder los movimientos ni las configuraciones no exportadas que ya hayan sido guardadas.
+
+# 24. PERMISOS
+
+Respetar los permisos actuales de SportPro.
+
+- Superadministrador: gestión global.
+- Administrador institucional: gestión de proyectos institucionales.
+- Entrenador: creación y edición según sus permisos.
+- Preparador físico: consulta y creación según permisos asignados.
+- Deportista: consulta de ejercicios y simulaciones compartidas.
+
+Permitir compartir proyectos con determinados integrantes sin hacer públicos los archivos privados de una institución.
+
+# 25. REQUISITOS OBLIGATORIOS DE DESARROLLO
+
+Antes de programar:
+
+1. Analizar la Pizarra Táctica PRO actual.
+2. Revisar qué funciones ya existen.
+3. Revisar los componentes 2D.
+4. Revisar la arquitectura de guardado.
+5. Revisar la biblioteca de ejercicios.
+6. Revisar la integración con Training Lab.
+7. Revisar las categorías por disciplina.
+8. Revisar Firebase.
+9. Revisar los permisos.
+10. Definir cómo se integrará el motor 3D sin duplicar dependencias.
+
+Durante la implementación:
+
+- No eliminar funciones actuales sin reemplazo.
+- No perder proyectos existentes.
+- No duplicar ejercicios.
+- No crear bases de datos paralelas.
+- No dejar controles decorativos.
+- No utilizar imágenes estáticas como sustituto del estadio interactivo.
+- No utilizar círculos planos como sustituto de los jugadores en 3D.
+- No crear animaciones independientes que se desincronicen.
+- No utilizar rutas ficticias.
+- No crear botones que no realicen ninguna acción.
+- No modificar módulos ajenos al proyecto fuera de las integraciones necesarias.
+
+Si faltan modelos 3D o animaciones, desarrollar un sistema real de carga y reutilización de recursos. Incorporar modelos de prueba únicamente como recursos de demostración identificados, preparados para ser reemplazados, sin hacer pasar una imagen por un modelo 3D.
+
+Implementar y comprobar las operaciones reales de guardado, edición, simulación, exportación e importación.
+
+# 26. PRUEBAS OBLIGATORIAS
+
+Realizar las siguientes pruebas antes de dar por terminado el trabajo:
+
+**PRUEBA 1 — ESCENARIO 3D**
+
+Abrir el modo 3D y comprobar que el estadio se visualiza como un entorno tridimensional navegable.
+
+**PRUEBA 2 — JUGADORES**
+
+Agregar jugadores y comprobar que sean modelos humanos 3D con volumen y animaciones, no fichas planas.
+
+**PRUEBA 3 — CÁMARA LIBRE**
+
+Mover la cámara hacia adelante, atrás, laterales, arriba y abajo; rotarla, acercarla y alejarla. Comprobar que se pueda observar toda la cancha y diferentes sectores del estadio.
+
+**PRUEBA 4 — EDICIÓN**
+
+Agregar jugadores, conos, pelota, líneas y zonas. Moverlos, rotarlos, duplicarlos y eliminarlos.
+
+**PRUEBA 5 — SIMULACIÓN**
+
+Crear un recorrido de un jugador, programar un pase y reproducir la secuencia.
+
+**PRUEBA 6 — SINCRONIZACIÓN**
+
+Reproducir la simulación, pausar, avanzar, retroceder y reiniciar. Verificar que todos los jugadores y la pelota mantengan la misma línea temporal.
+
+**PRUEBA 7 — MODO 2D/3D**
+
+Diseñar un ejercicio en 2D, cambiar a 3D y verificar que todos los elementos y trayectorias se conserven.
+
+**PRUEBA 8 — GUARDADO**
+
+Guardar el proyecto, salir y volver a abrirlo. Verificar que se mantengan modelos, posiciones, objetos, cámaras, movimientos y eventos.
+
+**PRUEBA 9 — INTEGRACIÓN**
+
+Guardar un ejercicio en la biblioteca y comprobar que se pueda reutilizar en Training Lab y Planificación.
+
+**PRUEBA 10 — RENDIMIENTO**
+
+Comprobar que el escenario funcione en distintos tamaños de pantalla y que disponga de configuraciones gráficas adaptables.
+
+# RESULTADO FINAL ESPERADO
+
+Quiero que **SPORTPRO TACTICAL ARENA** sea una herramienta profesional donde el entrenador pueda:
+
+1. Entrar a una cancha o estadio completamente tridimensional.
+2. Desplazarse libremente con la cámara por toda la cancha.
+3. Agregar jugadores humanos 3D con uniformes.
+4. Configurar equipos y formaciones.
+5. Agregar conos, pelotas, arcos y otros elementos.
+6. Diseñar ejercicios tácticos.
+7. Dibujar recorridos y programar movimientos.
+8. Animar desplazamientos, pases, recepciones y otras acciones.
+9. Reproducir la simulación completa.
+10. Observarla desde diferentes cámaras.
+11. Analizar los recorridos y eventos.
+12. Guardar, reutilizar y exportar los proyectos.
+13. Compartir las simulaciones con el equipo.
+14. Integrar los ejercicios con Biblioteca, Training Lab y Planificación.
+
+**LA PRIORIDAD ABSOLUTA ES QUE EL MODO 3D SEA UN VERDADERO ENTORNO TRIDIMENSIONAL INTERACTIVO, CON JUGADORES 3D ANIMADOS Y CÁMARA LIBRE. NO QUIERO UNA PIZARRA 2D DISFRAZADA DE 3D.**
+
+El resultado debe sentirse como un simulador táctico de nueva generación integrado dentro de SportPro.
