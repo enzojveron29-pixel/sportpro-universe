@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addFootballCorners, addFootballNet, addGrassBlades, addOutdoorSky, addTrainingFloodlights, addTrainingGround, createGrassPitch, createGrassRelief, createLandscapeTexture } from './tacticalPitchDetails';
 import {
   FieldObjectKind,
   PlayerActionType,
@@ -384,17 +385,11 @@ export function createJerseyNumberTexture(
   ctx.fillStyle = shirtColor;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Vertical pro athletic stripes (alternating primary + deep contrast bands)
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  const numStripes = 12;
-  const sw = 512 / numStripes;
-  for (let i = 0; i < numStripes; i += 2) {
-    ctx.fillRect(i * sw, 0, sw, 512);
-  }
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  for (let i = 1; i < numStripes; i += 2) {
-    ctx.fillRect(i * sw, 0, sw, 512);
-  }
+  // Side panels and a fine knit retain the team's chosen shirt color.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+  for (const x of [0, 240, 496]) ctx.fillRect(x, 30, 16, 460);
+  ctx.fillStyle = 'rgba(255,255,255,0.055)';
+  for (let y = 32; y < 490; y += 4) ctx.fillRect(0, y, 512, 1);
 
   // Subtle fabric fold / shadow gradient from shoulders to waist
   const shadeGrad = ctx.createLinearGradient(0, 0, 0, 512);
@@ -980,7 +975,8 @@ export function createArticulatedPlayerRig(
   hairCap.castShadow = true;
   headPivot.add(hairCap);
 
-  const hairFront = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.055, 0.085), hairMat);
+  const hairFront = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 9), hairMat);
+  hairFront.scale.set(0.095, 0.035, 0.065);
   hairFront.position.set(0, 0.295, 0.055);
   hairFront.rotation.x = -0.22;
   headPivot.add(hairFront);
@@ -1044,7 +1040,7 @@ export function createArticulatedPlayerRig(
     // Sculpted Athletic Hand / Fist
     const handGroup = new THREE.Group();
     handGroup.position.set(0, -0.255, 0.008);
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.068, 0.055), skinMat);
+    const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.035, 4, 8), skinMat);
     palm.castShadow = true;
     const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.025, 4, 6), skinMat);
     thumb.position.set(-sideSign * 0.022, 0.005, 0.024);
@@ -1519,7 +1515,9 @@ function buildSportGoalsAndEquipment(
       const sideNetR = sideNetL.clone();
       sideNetR.position.x = gw / 2;
 
-      g.add(pL, pR, cross, backBottom, sideArmL, sideArmR, backNet, topNet, sideNetL, sideNetR);
+      g.add(pL, pR, cross, backBottom, sideArmL, sideArmR);
+      if (spec.id === 'futbol') addFootballNet(g, gw, gh, gd);
+      else g.add(backNet, topNet, sideNetL, sideNetR);
       parent.add(g);
     });
   } else if (spec.id === 'basquet') {
@@ -1591,13 +1589,19 @@ export function buildStadiumEnvironment(
   const apronMarginZ = spec.widthM > 40 ? 9 : 5;
 
   // Pitch + Apron ground plane
-  const pitchTex = createSportSurfaceTexture(spec, maxAnisotropy);
+  const football = spec.id === 'futbol';
+  const pitchTex = football ? createGrassPitch(spec, maxAnisotropy) : createSportSurfaceTexture(spec, maxAnisotropy);
   disposables.push(pitchTex);
-  const pitchGeom = new THREE.PlaneGeometry(spec.lengthM + apronMarginX, spec.widthM + apronMarginZ);
+  const pitchGeom = new THREE.PlaneGeometry(spec.lengthM + (football ? 0 : apronMarginX), spec.widthM + (football ? 0 : apronMarginZ));
+  const relief = football ? createGrassRelief(spec.lengthM, spec.widthM) : null;
+  if (relief) disposables.push(relief.normal, relief.roughness);
   const pitchMat = new THREE.MeshStandardMaterial({
     map: pitchTex,
-    roughness: spec.surfaceType === 'hardwood' ? 0.38 : 0.86,
-    metalness: spec.surfaceType === 'hardwood' ? 0.08 : 0.02,
+    normalMap: relief?.normal || null,
+    normalScale: new THREE.Vector2(0.34, 0.34),
+    roughnessMap: relief?.roughness || null,
+    roughness: spec.surfaceType === 'hardwood' ? 0.38 : football ? 1 : 0.86,
+    metalness: spec.surfaceType === 'hardwood' ? 0.08 : 0,
   });
   const pitchMesh = new THREE.Mesh(pitchGeom, pitchMat);
   pitchMesh.rotation.x = -Math.PI / 2;
@@ -1605,16 +1609,29 @@ export function buildStadiumEnvironment(
   pitchMesh.name = 'pitchGround';
   group.add(pitchMesh);
   disposables.push(pitchGeom, pitchMat);
+  const trainingGround = football && ['cancha_entrenamiento', 'cancha_reducida', 'campo_abierto'].includes(stadium.environment);
+  if (trainingGround) addTrainingGround(group, spec, stadium);
+  if (football) addFootballCorners(group, spec.lengthM, spec.widthM);
+  if (football) addGrassBlades(group, spec.lengthM, spec.widthM, stadium.quality);
+  if (football && stadium.environment !== 'gimnasio_cubierto') {
+    addOutdoorSky(group, stadium.lighting);
+    if (trainingGround && (stadium.showFloodlights || stadium.lighting === 'noche')) {
+      addTrainingFloodlights(group, spec.lengthM, spec.widthM, stadium.lighting === 'noche');
+    }
+  }
 
   // Outer Stadium Concrete/Landscape Floor
   const floorGeom = new THREE.PlaneGeometry(360, 320);
+  const landscape = trainingGround ? createLandscapeTexture() : null;
+  if (landscape) disposables.push(landscape);
   const floorMat = new THREE.MeshStandardMaterial({
-    color: stadium.environment === 'campo_abierto' || stadium.environment === 'cancha_entrenamiento' ? '#16351c' : '#111622',
+    map: landscape,
+    color: trainingGround ? '#ffffff' : stadium.environment === 'campo_abierto' || stadium.environment === 'cancha_entrenamiento' ? '#16351c' : '#343a36',
     roughness: 0.94,
   });
   const floorMesh = new THREE.Mesh(floorGeom, floorMat);
   floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.position.y = -0.04;
+  floorMesh.position.y = trainingGround ? -0.18 : -0.04;
   floorMesh.receiveShadow = true;
   group.add(floorMesh);
   disposables.push(floorGeom, floorMat);
@@ -1628,7 +1645,7 @@ export function buildStadiumEnvironment(
   const standOffsetW = halfW + apronMarginZ * 0.65 + 2.2;
 
   // Perimeter LED Boards
-  if (stadium.showPerimeterAds && stadium.environment !== 'campo_abierto') {
+  if ((stadium.showPerimeterAds || trainingGround) && stadium.environment !== 'campo_abierto') {
     const bannerTex = createPerimeterBannerTexture(
       stadium.clubName,
       stadium.crestInitials,
@@ -1639,10 +1656,35 @@ export function buildStadiumEnvironment(
       map: bannerTex,
       emissive: new THREE.Color('#ffffff'),
       emissiveMap: bannerTex,
-      emissiveIntensity: stadium.lighting === 'noche' ? 0.45 : 0.15,
-      roughness: 0.4,
+      emissiveIntensity: stadium.showPerimeterAds ? (stadium.lighting === 'noche' ? 0.45 : 0.15) : 0,
+      roughness: stadium.showPerimeterAds ? 0.4 : 0.8,
     });
     const adH = 1.05;
+    if (trainingGround) {
+      const panelGeo = new THREE.BoxGeometry(5.8, adH, 0.16);
+      const count = Math.floor(spec.lengthM / 6);
+      for (let i = 0; i < count; i++) {
+        const panel = new THREE.Mesh(panelGeo, adMat);
+        panel.position.set((i - (count - 1) / 2) * 6, adH / 2, -halfW - 4.35);
+        panel.castShadow = true;
+        group.add(panel);
+      }
+      for (const x of [-halfL * 0.75, 0, halfL * 0.75]) {
+        const panel = new THREE.Mesh(panelGeo, adMat);
+        panel.position.set(x, adH / 2, halfW + 4.35);
+        panel.rotation.y = Math.PI;
+        group.add(panel);
+      }
+      for (const s of [-1, 1]) {
+        const endCount = Math.floor(spec.widthM / 6);
+        for (let i = 0; i < endCount; i++) {
+          const panel = new THREE.Mesh(panelGeo, adMat);
+          panel.rotation.y = Math.PI / 2;
+          panel.position.set(s * (halfL + 4.35), adH / 2, (i - (endCount - 1) / 2) * 6);
+          group.add(panel);
+        }
+      }
+    } else {
     const adNorth = new THREE.Mesh(new THREE.BoxGeometry(spec.lengthM + 4, adH, 0.35), adMat);
     adNorth.position.set(0, adH / 2, -standOffsetW + 1.2);
     const adSouth = adNorth.clone();
@@ -1652,12 +1694,13 @@ export function buildStadiumEnvironment(
     const adEast = adWest.clone();
     adEast.position.x = standOffsetL - 1.2;
     group.add(adNorth, adSouth, adWest, adEast);
+    }
   }
 
   // Team Dugout Benches (along bottom sideline)
   const benchMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
   const glassBenchMat = new THREE.MeshStandardMaterial({ color: '#64748b', transparent: true, opacity: 0.35 });
-  [-1, 1].forEach((side) => {
+  if (!trainingGround) [-1, 1].forEach((side) => {
     const dugout = new THREE.Group();
     dugout.position.set(side * (spec.lengthM * 0.16), 0, standOffsetW - 2.3);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 1.7), benchMat);
@@ -1876,6 +1919,7 @@ export function buildStadiumEnvironment(
       group.add(sb);
     }
   } else if (stadium.environment === 'cancha_entrenamiento' || stadium.environment === 'cancha_reducida') {
+    if (trainingGround) return { group, disposables };
     // Low training pitch perimeter fence & posts + distant trees
     const postMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.4 });
     const railMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 });

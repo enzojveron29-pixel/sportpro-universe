@@ -387,8 +387,8 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
   const [camAllowZoom, setCamAllowZoom] = useState(true);
   const [camAllowRotate, setCamAllowRotate] = useState(true);
   const [camAllowPan, setCamAllowPan] = useState(true);
-  const [showCamWidget, setShowCamWidget] = useState(true);
-  const [showRightPanel, setShowRightPanel] = useState(true);
+  const [showCamWidget, setShowCamWidget] = useState(false);
+  const [showRightPanel, setShowRightPanel] = useState(false);
   const [showPlaybookPanel, setShowPlaybookPanel] = useState(false);
   const [rightPanelTab, setRightPanelTab] = useState<'plantel' | 'editor' | 'secuencia' | 'estadio'>('plantel');
   const [zenMode, setZenMode] = useState(false);
@@ -1665,21 +1665,21 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
         {!zenMode && (
           <div
             className={`absolute top-3 z-20 ${
-              !readOnly ? 'left-[86px] max-w-[calc(100%-98px)]' : 'left-3 max-w-[calc(100%-24px)]'
+              !readOnly ? 'left-3 md:left-[86px] max-w-[calc(100%-112px)] md:max-w-[calc(100%-98px)]' : 'left-3 max-w-[calc(100%-24px)]'
             } sm:max-w-[270px] md:max-w-[330px] flex flex-col items-start gap-2 pointer-events-none`}
           >
-            <div className="w-full pointer-events-auto rounded-2xl border border-white/[0.08] bg-[#0B0E14]/92 px-3.5 py-2.5 shadow-xl space-y-1.5">
+            <div className="w-full pointer-events-auto rounded-xl border border-white/[0.12] bg-[#101722]/90 backdrop-blur-md px-3 py-2 shadow-lg space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-display text-xs font-bold text-white truncate">
                     {project.title}
                   </p>
-                  <p className="text-[11px] text-slate-300 line-clamp-1 mt-0.5">
+                  <p className="hidden sm:block text-[11px] text-slate-300 line-clamp-1 mt-0.5">
                     Objetivo: {project.objective}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+              <div className="hidden sm:flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                 <span>Duración: {project.durationMin} min</span>
                 <span>·</span>
                 <span className="text-rose-500 font-semibold">Intensidad: {project.intensity}</span>
@@ -1803,7 +1803,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
 
         {/* Left Floating Tool Rail */}
         {!zenMode && !readOnly && (
-          <aside className="absolute top-3 bottom-3 left-2.5 z-20 w-[68px] rounded-xl border border-slate-800 bg-[#0b0e14]/94 flex flex-col items-center py-2 shadow-2xl overflow-y-auto no-scrollbar gap-1">
+          <aside className="absolute bottom-[112px] left-3 right-3 md:top-3 md:bottom-3 md:left-2.5 md:right-auto z-20 md:w-[68px] rounded-xl border border-slate-700/80 bg-[#101722]/95 backdrop-blur-md flex flex-row md:flex-col items-center p-1 md:py-2 shadow-xl overflow-x-auto md:overflow-x-hidden md:overflow-y-auto no-scrollbar gap-1">
             {leftTools.map((tool) => {
               const active = activeTool === tool.id;
               return (
@@ -1841,7 +1841,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
 
         {/* Right Floating Collapsible Inspector + Minimap */}
         {!zenMode && showRightPanel && (
-          <aside className="absolute top-3 right-3 bottom-[148px] z-20 w-[274px] rounded-xl border border-slate-800 bg-[#0b0e14]/94 flex flex-col overflow-hidden shadow-2xl">
+          <aside className="absolute top-3 right-3 bottom-[148px] z-30 w-[min(274px,calc(100%-24px))] rounded-xl border border-slate-700/80 bg-[#101722]/95 backdrop-blur-md flex flex-col overflow-hidden shadow-2xl">
             <div className="px-2 py-2 border-b border-slate-800 flex items-center justify-between gap-1">
               <div className="flex gap-0.5 text-[10.5px]">
                 <button
@@ -2704,7 +2704,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
             className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b0e14]/92 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xl"
           >
             <Settings2 className="w-3.5 h-3.5 text-rose-500" />
-            <span>Panel</span>
+            <span>Plantel y ajustes</span>
           </button>
         )}
 
@@ -2814,7 +2814,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
 
         {/* Bottom-Center Camera Presets, Stage Sequence Strip & Scrubber Dock */}
         {!zenMode && (
-          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[min(780px,calc(100%-24px))] md:w-[min(760px,calc(100%-610px))] min-w-[320px] space-y-1.5">
+          <div className={`absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 w-[min(780px,calc(100%-24px))] ${showCamWidget ? 'md:w-[min(760px,calc(100%-610px))]' : 'md:w-[min(760px,calc(100%-390px))]'} max-h-[100px] md:max-h-none overflow-y-auto no-scrollbar space-y-1.5`}>
             {/* Camera Presets + Saved Bookmarks */}
             {viewMode === '3d' && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">

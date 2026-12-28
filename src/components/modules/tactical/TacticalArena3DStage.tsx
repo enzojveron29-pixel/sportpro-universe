@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { disposeTacticalGroup } from '../../../lib/tacticalPitchDetails';
 import {
   CameraPresetId,
   FieldObjectKind,
@@ -132,7 +133,7 @@ function getPresetCameraCoordinates(
       return { pos: [-48 * s, 24 * s, 44 * s], target: [6 * s, 0.8, 0] };
     case 'general':
     default:
-      return { pos: [-46 * s, 29 * s, 49 * s], target: [4 * s, 0, 0] };
+      return { pos: [-12 * s, 48 * s, 79 * s], target: [0, 0, 0] };
   }
 }
 
@@ -205,9 +206,12 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       applyCameraPreset: (preset) => {
         const spec = SPORT_FIELD_SPECS[propsRef.current.project.sportId] || SPORT_FIELD_SPECS.futbol;
         const coords = getPresetCameraCoordinates(preset, spec.lengthM, spec.widthM);
+        const position = new THREE.Vector3(...coords.pos);
+        const camera = cameraRef.current;
+        if (preset === 'general' && camera) position.multiplyScalar(Math.min(2.2, Math.max(1, 1.45 / camera.aspect)));
         camGoalRef.current = {
           active: true,
-          pos: new THREE.Vector3(...coords.pos),
+          pos: position,
           target: new THREE.Vector3(...coords.target),
         };
       },
@@ -244,9 +248,10 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         if (action === 'reset') {
           const spec = SPORT_FIELD_SPECS[propsRef.current.project.sportId] || SPORT_FIELD_SPECS.futbol;
           const coords = getPresetCameraCoordinates('general', spec.lengthM, spec.widthM);
+          const position = new THREE.Vector3(...coords.pos).multiplyScalar(Math.min(2.2, Math.max(1, 1.45 / cam.aspect)));
           camGoalRef.current = {
             active: true,
-            pos: new THREE.Vector3(...coords.pos),
+            pos: position,
             target: new THREE.Vector3(...coords.target),
           };
           return;
@@ -328,7 +333,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.0;
       renderer.shadowMap.enabled = !isSw;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 2));
@@ -338,7 +343,10 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
 
       // Environment IBL
       const pmrem = new THREE.PMREMGenerator(renderer);
-      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      const room = new RoomEnvironment();
+      const envTarget = pmrem.fromScene(room, 0.04);
+      room.dispose();
+      const envTex = envTarget.texture;
       scene.environment = envTex;
 
       // Camera & OrbitControls
@@ -351,6 +359,9 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       const specInit = SPORT_FIELD_SPECS[propsRef.current.project.sportId] || SPORT_FIELD_SPECS.futbol;
       const initCam = getPresetCameraCoordinates(propsRef.current.cameraPreset, specInit.lengthM, specInit.widthM);
       camera.position.set(...initCam.pos);
+      if (propsRef.current.cameraPreset === 'general') {
+        camera.position.multiplyScalar(Math.min(2.2, Math.max(1, 1.45 / camera.aspect)));
+      }
       cameraRef.current = camera;
 
       const controls = new OrbitControls(camera, renderer.domElement);
@@ -359,7 +370,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.485;
       controls.minDistance = 4;
-      controls.maxDistance = 175;
+      controls.maxDistance = 260;
       controls.update();
       controlsRef.current = controls;
 
@@ -369,9 +380,9 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       controls.addEventListener('start', cancelCamGoal);
 
       // Lights (Max 3)
-      const ambient = new THREE.HemisphereLight('#b8d4ff', '#1a2e1d', 0.85);
+      const ambient = new THREE.HemisphereLight('#d3e3fa', '#617252', 0.85);
       const sun = new THREE.DirectionalLight('#fff8eb', 1.85);
-      sun.position.set(42, 68, 36);
+      sun.position.set(-38, 64, 29);
       sun.castShadow = !isSw;
       sun.shadow.mapSize.set(isSw ? 512 : 2048, isSw ? 512 : 2048);
       sun.shadow.camera.left = -75;
@@ -380,7 +391,9 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       sun.shadow.camera.bottom = -55;
       sun.shadow.camera.near = 10;
       sun.shadow.camera.far = 190;
-      sun.shadow.bias = -0.0004;
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.bias = -0.00015;
+      sun.shadow.normalBias = 0.035;
 
       const rim = new THREE.DirectionalLight('#60a5fa', 0.55);
       rim.position.set(-48, 36, -42);
@@ -750,11 +763,15 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
         controls.dispose();
-        envTex.dispose();
+        envTarget.dispose();
         pmrem.dispose();
+        const shared = sharedTexRef.current ? [sharedTexRef.current.shadow, sharedTexRef.current.net] : [];
+        if (stadiumGroupRef.current) disposeTacticalGroup(stadiumGroupRef.current, stadiumDisposablesRef.current);
+        if (entitiesGroupRef.current) disposeTacticalGroup(entitiesGroupRef.current, [], shared);
+        if (overlaysGroupRef.current) disposeTacticalGroup(overlaysGroupRef.current);
         sharedTexRef.current?.shadow.dispose();
         sharedTexRef.current?.net.dispose();
-        stadiumDisposablesRef.current.forEach((d) => d.dispose());
+        sun.shadow.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode === mount) {
           mount.removeChild(renderer.domElement);
@@ -775,8 +792,8 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
 
       if (stadiumGroupRef.current) {
         scene.remove(stadiumGroupRef.current);
+        disposeTacticalGroup(stadiumGroupRef.current, stadiumDisposablesRef.current);
       }
-      stadiumDisposablesRef.current.forEach((d) => d.dispose());
       stadiumDisposablesRef.current = [];
 
       const spec = SPORT_FIELD_SPECS[props.project.sportId] || SPORT_FIELD_SPECS.futbol;
@@ -791,17 +808,29 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
 
       // Sky & Light intensity per LightingTimeMode
       const mode = props.project.stadium.lighting;
+      const quality = props.project.stadium.quality;
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const ratioCap = quality === 'rendimiento' ? 1 : quality === 'media' || coarse ? 1.5 : 2;
+      renderer.setPixelRatio(isSwRef.current ? 1 : Math.min(window.devicePixelRatio || 1, ratioCap));
+      const shadowSize = isSwRef.current || quality === 'rendimiento' ? 512 : quality === 'media' || coarse ? 1024 : 2048;
+      if (lights.sun.shadow.mapSize.x !== shadowSize) {
+        lights.sun.shadow.map?.dispose();
+        lights.sun.shadow.map = null;
+        lights.sun.shadow.mapSize.set(shadowSize, shadowSize);
+      }
       const bgHex =
-        mode === 'dia' ? '#38bdf8' : mode === 'atardecer' ? '#2c1e38' : '#080c15';
+        mode === 'dia' ? '#a8c7dc' : mode === 'atardecer' ? '#b48a79' : '#101b2c';
       scene.background = new THREE.Color(bgHex);
-      scene.fog = new THREE.FogExp2(bgHex, mode === 'dia' ? 0.0014 : 0.0026);
+      scene.fog = new THREE.FogExp2(bgHex, mode === 'dia' ? 0.0009 : 0.0018);
 
       if (mode === 'dia') {
-        lights.ambient.intensity = 1.15;
+        lights.sun.position.set(-38, 64, 29);
+        lights.ambient.intensity = 1.0;
         lights.sun.color.set('#fffef2');
-        lights.sun.intensity = 2.2;
-        lights.rim.intensity = 0.45;
+        lights.sun.intensity = 2.45;
+        lights.rim.intensity = 0.3;
       } else if (mode === 'atardecer') {
+        lights.sun.position.set(-60, 30, 24);
         lights.ambient.intensity = 0.85;
         lights.sun.color.set('#ffb478');
         lights.sun.intensity = 1.95;
@@ -809,8 +838,8 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       } else {
         lights.ambient.intensity = 0.82;
         lights.sun.color.set('#f8fafc');
-        lights.sun.intensity = 1.85;
-        lights.rim.intensity = 0.65;
+        lights.sun.intensity = 0.65;
+        lights.rim.intensity = 0.45;
       }
       const camera = cameraRef.current;
       if (!isSwRef.current && camera) {
@@ -841,6 +870,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       if (!container || !tex) return;
 
       // Clear previous entity meshes cleanly
+      disposeTacticalGroup(container, [], [tex.shadow, tex.net]);
       while (container.children.length > 0) {
         container.remove(container.children[0]);
       }
@@ -903,6 +933,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       if (!scene) return;
       if (overlaysGroupRef.current) {
         scene.remove(overlaysGroupRef.current);
+        disposeTacticalGroup(overlaysGroupRef.current);
       }
       const spec = SPORT_FIELD_SPECS[props.project.sportId] || SPORT_FIELD_SPECS.futbol;
       const g = buildTacticalOverlaysGroup(props.project, spec);
