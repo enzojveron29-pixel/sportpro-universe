@@ -315,34 +315,89 @@ export function addTrainingGround(parent: THREE.Group, spec: SportFieldSpec, sta
     parent.add(bench);
   }
 
-  if (stadium.quality === 'rendimiento') return;
-  const trunks: Instance[] = [], leaves: Instance[] = [];
-  const palette = ['#355c27', '#416c2d', '#50763a', '#607e38', '#2f5428'].map(c => new THREE.Color(c));
+  addTrainingTrees(parent, edgeX, edgeZ, stadium.quality, rand);
+}
+
+// Curved, crossed sprays of photographed leaves grow from real branch segments.
+// Instances share geometry and materials so the trees remain inexpensive to draw.
+function addTrainingTrees(parent: THREE.Group, edgeX: number, edgeZ: number,
+  quality: StadiumConfig['quality'], rand: () => number) {
+  const loader = new THREE.TextureLoader();
+  const load = (name: string, srgb = false) => {
+    const texture = loader.load(`${import.meta.env.BASE_URL}assets/trees/${name}`);
+    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+  };
+  const bark = load('bark-color.jpg', true), normal = load('bark-normal.jpg'), rough = load('bark-roughness.jpg');
+  for (const texture of [bark, normal, rough]) {
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1, 2);
+  }
+  const wood: Instance[] = [], sprays: Instance[][] = [[], []];
+  const shades = ['#e3edc9', '#ffffff', '#c5d9ac', '#d3e2b9'].map(c => new THREE.Color(c));
+  const up = vec(0, 1, 0);
+  const spray = (origin: THREE.Vector3, direction: THREE.Vector3, size: number) => {
+    const rotation = new THREE.Quaternion().setFromUnitVectors(up, direction.clone().normalize());
+    rotation.multiply(new THREE.Quaternion().setFromAxisAngle(up, rand() * Math.PI * 2));
+    sprays[Math.floor(rand() * 2)].push({ position: origin, rotation,
+      scale: vec(size * (0.88 + rand() * 0.22), size, size),
+      color: shades[Math.floor(rand() * shades.length)] });
+  };
   const tree = (x: number, z: number) => {
-    const height = 4.8 + rand() * 2.6;
-    trunks.push({ position: vec(x, height * 0.26, z), scale: vec(0.21 + rand() * 0.09, height * 0.52, 0.23) });
-    for (let j = 0; j < 8; j++) {
-      const angle = j * 2.4, radius = j ? 0.7 + rand() * 0.8 : 0;
-      const size = 0.75 + rand() * 0.48;
-      leaves.push({ position: vec(x + Math.cos(angle) * radius, height * (0.65 + rand() * 0.23), z + Math.sin(angle) * radius),
-        scale: vec(size * 1.25, size * (1.1 + rand() * 0.6), size * 1.25), color: palette[Math.floor(rand() * palette.length)] });
+    const h = 5.2 + rand() * 2.7, lean = (rand() - 0.5) * 0.65;
+    const base = vec(x, 0, z), fork = vec(x + lean, h * 0.43, z + (rand() - 0.5) * 0.4);
+    const top = vec(x + lean * 1.5, h * 0.76, z + (rand() - 0.5) * 0.5);
+    wood.push(segment(base, fork, h * 0.043), segment(fork, top, h * 0.028));
+    if (quality !== 'rendimiento') for (let j = 0; j < 3; j++) {
+      const a = j * 2.1 + rand() * 0.5;
+      wood.push(segment(vec(x + Math.cos(a) * 0.52, 0.035, z + Math.sin(a) * 0.52),
+        vec(x + lean * 0.15, h * 0.12, z), h * 0.018));
+    }
+    const count = quality === 'alta' ? 8 : quality === 'media' ? 6 : 4;
+    const phase = rand() * Math.PI * 2;
+    for (let j = 0; j < count; j++) {
+      const angle = phase + j * 2.39996 + rand() * 0.35;
+      const start = base.clone().lerp(top, 0.46 + (j / count) * 0.48);
+      const reach = h * (0.18 + rand() * 0.12) * (1 - j / count * 0.28);
+      const end = vec(start.x + Math.cos(angle) * reach, h * (0.65 + j / count * 0.17),
+        start.z + Math.sin(angle) * reach);
+      wood.push(segment(start, end, h * (0.013 + rand() * 0.004)));
+      const twigs = quality === 'alta' ? 3 : 2;
+      for (let k = 0; k < twigs; k++) {
+        const a = angle + (k - (twigs - 1) / 2) * 0.85 + (rand() - 0.5) * 0.3;
+        const tip = end.clone().add(vec(Math.cos(a) * h * 0.09, h * (0.04 + rand() * 0.055), Math.sin(a) * h * 0.09));
+        wood.push(segment(end, tip, h * 0.006));
+        const dir = vec(Math.cos(a) * 0.58, 0.65 + rand() * 0.25, Math.sin(a) * 0.58);
+        spray(tip, dir, h * (0.23 + rand() * 0.08));
+        if (quality === 'alta') spray(end.clone().lerp(tip, 0.5),
+          vec(Math.cos(a + 0.8) * 0.7, 0.75, Math.sin(a + 0.8) * 0.7), h * (0.20 + rand() * 0.06));
+      }
+    }
+    for (let j = 0; j < 3; j++) {
+      const a = phase + j * 2.1;
+      spray(top.clone(), vec(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35), h * 0.24);
     }
   };
-  const stride = stadium.quality === 'alta' ? 5.4 : 8;
+  const stride = quality === 'alta' ? 5.4 : quality === 'media' ? 8 : 12;
   for (let x = -edgeX; x <= edgeX; x += stride) tree(x + rand(), -edgeZ - 5 - rand() * 2);
   for (const s of [-1, 1]) for (let z = -edgeZ; z <= edgeZ; z += stride) tree(s * (edgeX + 6 + rand() * 2), z);
-  addInstances(parent, new THREE.CylinderGeometry(0.75, 1, 1, 7),
-    new THREE.MeshStandardMaterial({ color: '#604635', roughness: 1 }), trunks);
-  const foliageMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
-  if (stadium.quality === 'alta') {
-    const lod = new THREE.LOD(), near = new THREE.Group(), far = new THREE.Group();
-    addInstances(near, new THREE.IcosahedronGeometry(1, 2), foliageMat, leaves);
-    addInstances(far, new THREE.IcosahedronGeometry(1, 1), foliageMat, leaves);
-    lod.addLevel(near, 0); lod.addLevel(far, 105);
-    parent.add(lod);
-  } else {
-    addInstances(parent, new THREE.IcosahedronGeometry(1, 1), foliageMat, leaves);
-  }
+  addInstances(parent, new THREE.CylinderGeometry(0.62, 1, 1, 7),
+    new THREE.MeshStandardMaterial({ map: bark, normalMap: normal, roughnessMap: rough, roughness: 1 }), wood);
+  sprays.forEach((items, index) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 3, 3);
+    geometry.translate(0, 0.5, 0);
+    const pos = geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i);
+      pos.setZ(i, Math.sin(y * Math.PI) * 0.12 + x * x * 0.32);
+    }
+    geometry.computeVertexNormals();
+    addInstances(parent, geometry, new THREE.MeshStandardMaterial({
+      map: load(`foliage-${index + 1}.png`, true), alphaTest: 0.38,
+      side: THREE.DoubleSide, roughness: 0.92,
+    }), items);
+  });
 }
 
 export function addOutdoorSky(parent: THREE.Group, mode: StadiumConfig['lighting']) {

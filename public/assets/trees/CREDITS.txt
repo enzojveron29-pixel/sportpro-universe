@@ -1,0 +1,9 @@
+Tree textures
+
+Leaf photography: ambientCG LeafSet005, CC0
+https://ambientcg.com/view?id=LeafSet005
+Leaf sprays are composed from the source color and opacity maps.
+
+Bark color, normal and roughness: ambientCG Bark007, CC0
+https://ambientcg.com/view?id=Bark007
+Maps resized for real-time rendering.
