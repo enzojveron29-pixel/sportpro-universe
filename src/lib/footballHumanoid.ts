@@ -73,23 +73,31 @@ const kitFunctions = `
   }
 `;
 
-function dressMaterial(source: THREE.MeshStandardMaterial, uniform: TeamUniformConfig, player: TacticalPlayer, tex: THREE.CanvasTexture) {
+export type HumanoidStyle = 'sport' | 'civil' | 'swim';
+export interface HumanoidAppearance { style?: HumanoidStyle; skinTint?: string }
+
+function dressMaterial(source: THREE.MeshStandardMaterial, uniform: TeamUniformConfig, player: TacticalPlayer, tex: THREE.CanvasTexture, appearance: HumanoidAppearance = {}) {
   const mat = source.clone();
+  const style = appearance.style || 'sport';
+  const skinTint = new THREE.Color(appearance.skinTint || '#ffffff').lerp(new THREE.Color('#ffffff'), 0.55);
+  const regions = style === 'sport' ? kitFunctions : style === 'civil'
+    ? kitFunctions.replace('0.67,0.69', '0.13,0.15').replace('return smoothstep(0.13,0.15,p.y) * (1.0-smoothstep(0.49,0.51,p.y));', 'return 0.0;')
+    : kitFunctions.replace('return max(torso,sleeve);', 'return 0.0;').replace('0.67,0.69', '0.70,0.72').replace('return smoothstep(0.13,0.15,p.y) * (1.0-smoothstep(0.49,0.51,p.y));', 'return 0.0;');
   const primary = new THREE.Color(player.colorOverride || (player.lineGroup === 'Arquero' ? uniform.gkColor : uniform.primaryColor));
   const trim = new THREE.Color(uniform.secondaryColor || '#ffffff');
   const shorts = new THREE.Color(uniform.shortsColor);
   const socks = new THREE.Color(player.lineGroup === 'Arquero' ? uniform.gkColor : uniform.socksColor);
-  const striped = player.team === 'A' && player.lineGroup !== 'Arquero';
+  const striped = style === 'sport' && player.team === 'A' && player.lineGroup !== 'Arquero';
   const ink = new THREE.Color(striped || primary.r * 0.2126 + primary.g * 0.7152 + primary.b * 0.0722 > 0.42 ? '#15202b' : '#fffdf4');
   mat.metalness = 0;
   mat.roughness = 0.92;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
       kitPrimary: { value: primary }, kitTrim: { value: trim }, kitShorts: { value: shorts },
-      kitSocks: { value: socks }, kitInk: { value: ink }, kitNumber: { value: tex }, kitStriped: { value: striped ? 1 : 0 },
+      kitSocks: { value: socks }, kitInk: { value: ink }, kitNumber: { value: tex }, kitStriped: { value: striped ? 1 : 0 }, kitSkinTint: { value: skinTint },
     });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vKitPosition;\n${kitFunctions}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vKitPosition;\n${regions}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vKitPosition = position;
         float cloth = max(max(shirtArea(position), shortsArea(position)), socksArea(position));
@@ -99,10 +107,10 @@ function dressMaterial(source: THREE.MeshStandardMaterial, uniform: TeamUniformC
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vKitPosition;
-        uniform vec3 kitPrimary, kitTrim, kitShorts, kitSocks, kitInk;
+        uniform vec3 kitPrimary, kitTrim, kitShorts, kitSocks, kitInk, kitSkinTint;
         uniform sampler2D kitNumber;
         uniform float kitStriped;
-        ${kitFunctions}`)
+        ${regions}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 kp = vKitPosition;
         float shirt = shirtArea(kp), shorts = shortsArea(kp), socks = socksArea(kp);
@@ -132,18 +140,19 @@ function dressMaterial(source: THREE.MeshStandardMaterial, uniform: TeamUniformC
         diffuseColor.rgb = mix(diffuseColor.rgb,kitShorts*fabric,shorts);
         diffuseColor.rgb = mix(diffuseColor.rgb,sockCol,socks);
         diffuseColor.rgb = mix(diffuseColor.rgb,shirtCol,shirt);
-        float boot = 1.0-smoothstep(0.125,0.145,kp.y);
+        float boot = ${style === 'swim' ? '0.0' : '1.0-smoothstep(0.125,0.145,kp.y)'};
         vec3 bootCol = vec3(0.035,0.048,0.058) * (0.8 + shade*0.6);
         float sole = 1.0-smoothstep(0.025,0.042,kp.y);
         bootCol = mix(bootCol,kitTrim*0.55,sole);
         diffuseColor.rgb = mix(diffuseColor.rgb,bootCol,boot);
+        diffuseColor.rgb *= mix(kitSkinTint, vec3(1.0), max(max(shirt, shorts), max(socks, boot)));
       `);
   };
-  mat.customProgramCacheKey = () => 'sportpro-football-kit-v1';
+  mat.customProgramCacheKey = () => `sportpro-human-kit-v2-${style}`;
   return mat;
 }
 
-export function createFootballHumanoid(player: TacticalPlayer, uniform: TeamUniformConfig, shadow: THREE.CanvasTexture): FootballHumanoidRig | null {
+export function createFootballHumanoid(player: TacticalPlayer, uniform: TeamUniformConfig, shadow: THREE.CanvasTexture, appearance: HumanoidAppearance = {}): FootballHumanoidRig | null {
   if (!asset) return null;
   const root = new THREE.Group();
   root.userData = { entityType: 'player', entityId: player.id };
@@ -151,7 +160,7 @@ export function createFootballHumanoid(player: TacticalPlayer, uniform: TeamUnif
   const tex = numberTexture(player.number);
   model.traverse(obj => {
     if (!(obj instanceof THREE.Mesh)) return;
-    const dress = (mat: THREE.Material) => mat instanceof THREE.MeshStandardMaterial ? dressMaterial(mat, uniform, player, tex) : mat.clone();
+    const dress = (mat: THREE.Material) => mat instanceof THREE.MeshStandardMaterial ? dressMaterial(mat, uniform, player, tex, appearance) : mat.clone();
     obj.material = Array.isArray(obj.material) ? obj.material.map(dress) : dress(obj.material);
     obj.castShadow = true; obj.receiveShadow = true;
     // Selection uses the inexpensive, independent capsule below.
@@ -161,7 +170,7 @@ export function createFootballHumanoid(player: TacticalPlayer, uniform: TeamUnif
   // Studs follow the foot bones while the continuous skinned mesh supplies the boots.
   const studGeo = new THREE.CylinderGeometry(0.012, 0.009, 0.021, 6);
   const studMat = new THREE.MeshStandardMaterial({ color: '#303a40', roughness: 0.65 });
-  for (const name of ['LeftFoot', 'RightFoot']) {
+  for (const name of appearance.style === 'civil' || appearance.style === 'swim' ? [] : ['LeftFoot', 'RightFoot']) {
     const foot = model.getObjectByName(name);
     if (!foot) continue;
     const studs = new THREE.InstancedMesh(studGeo, studMat, 6);
@@ -265,4 +274,78 @@ export function releaseFootballHumanoid(rig: FootballHumanoidRig) {
   rig.mixer.stopAllAction();
   rig.mixer.uncacheRoot(rig.model);
   rig.numberTexture.dispose();
+}
+
+// Apply a pose after the animation mixer. The next pose call restores these bones.
+export function bendHumanoid(rig: FootballHumanoidRig, rotations: Array<[string, number, number?]>) {
+  for (const [name, x, y = 0] of rotations) {
+    const bone = rig.model.getObjectByName(name);
+    if (!bone) continue;
+    rig.overrides.push({ bone, rotation: bone.quaternion.clone() });
+    bone.rotateX(x); bone.rotateY(y);
+  }
+}
+
+export function disposeCityHumanoid(rig: FootballHumanoidRig) {
+  rig.root.removeFromParent();
+  releaseFootballHumanoid(rig);
+  const materials = new Set<THREE.Material>();
+  rig.root.traverse(obj => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
+      for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) materials.add(mat);
+    }
+  });
+  materials.forEach(mat => mat.dispose());
+}
+
+// Bake a seated human into a single instanced mesh for the stadium stands.
+export async function createSeatedCrowd(shadow: THREE.CanvasTexture, count: number) {
+  const { MeshoptSimplifier } = await import('meshoptimizer');
+  await MeshoptSimplifier.ready;
+  const rig = createFootballHumanoid({ id: 'crowd', name: '', number: '', team: 'B', lineGroup: 'Mediocampistas',
+    roleLabel: '', visible: true, x: 50, z: 50, yawDeg: 0, keypoints: [] },
+    { name: '', primaryColor: '#ffffff', secondaryColor: '#ffffff', shortsColor: '#343e4b',
+      socksColor: '#48535d', gkColor: '#ffffff', visible: true }, shadow, { style: 'civil' });
+  if (!rig) return null;
+  poseFootballHumanoid(rig, 'quieto', 0, 0, 0, 0, 1);
+  bendHumanoid(rig, [['LeftUpperLeg', -1.35], ['RightUpperLeg', -1.35],
+    ['LeftLowerLeg', 1.4], ['RightLowerLeg', 1.4], ['LeftUpperArm', -0.2], ['RightUpperArm', -0.2]]);
+  rig.root.updateMatrixWorld(true);
+  let body: THREE.SkinnedMesh | undefined;
+  rig.model.traverse(obj => { if (obj instanceof THREE.SkinnedMesh) body = obj; });
+  if (!body) { disposeCityHumanoid(rig); return null; }
+  const skin = body as THREE.SkinnedMesh;
+  skin.skeleton.update();
+  const geometry = skin.geometry.clone();
+  const bind = geometry.getAttribute('position');
+  geometry.setAttribute('kitBind', bind.clone());
+  const positions = new Float32Array(bind.count * 3);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < bind.count; i++) {
+    skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld);
+    positions.set([p.x, p.y - 1.35, p.z], i * 3);
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.deleteAttribute('skinIndex'); geometry.deleteAttribute('skinWeight');
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(bind.count * 3).fill(1), 3));
+  geometry.computeVertexNormals(); geometry.computeBoundingSphere();
+  const index = geometry.getIndex();
+  if (index && MeshoptSimplifier.supported) {
+    const indices = Uint32Array.from(index.array);
+    const [reduced] = MeshoptSimplifier.simplify(indices, positions, 3, 2400, 0.035, ['Permissive']);
+    geometry.setIndex(new THREE.BufferAttribute(reduced, 1));
+  }
+  const source = (Array.isArray(skin.material) ? skin.material[0] : skin.material) as THREE.MeshStandardMaterial;
+  const material = source.clone();
+  material.onBeforeCompile = (shader, renderer) => {
+    source.onBeforeCompile(shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kitBind;')
+      .replace('vKitPosition = position;', 'vKitPosition = kitBind;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '')
+      .replace('vec3 shirtCol = kitPrimary * fabric;', 'vec3 shirtCol = vColor.rgb * fabric;');
+  };
+  material.customProgramCacheKey = () => 'sportpro-seated-crowd-v1';
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.frustumCulled = false;
+  return { mesh, dispose: () => { mesh.removeFromParent(); geometry.dispose(); material.dispose(); disposeCityHumanoid(rig); } };
 }

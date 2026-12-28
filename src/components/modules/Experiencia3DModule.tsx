@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createFootballHumanoid, loadFootballHumanoid, poseFootballHumanoid, releaseFootballHumanoid, type FootballHumanoidRig } from '../../lib/footballHumanoid';
+import { bendHumanoid, createFootballHumanoid, createSeatedCrowd, disposeCityHumanoid, loadFootballHumanoid, poseFootballHumanoid, type FootballHumanoidRig, type HumanoidAppearance } from '../../lib/footballHumanoid';
 import {
   BookmarkPlus,
   Camera,
@@ -648,8 +648,17 @@ export const Experiencia3DModule: React.FC = () => {
     scene.add(world.root);
     worldRef.current = world;
     const explorer: { avatar: FootballHumanoidRig | null } = { avatar: null };
-    const detailedActors = new Map<string, { rig: FootballHumanoidRig; original: Array<{ obj: THREE.Object3D; visible: boolean }>; active: boolean }>();
+    const detailedActors = new Map<string, FootballHumanoidRig>();
+    const extras: FootballHumanoidRig[] = [];
+    const swimmerRigs: FootballHumanoidRig[] = [];
+    const sprinterRigs: FootballHumanoidRig[] = [];
+    let keeperRig: FootballHumanoidRig | null = null;
+    const crowdState: { value: Awaited<ReturnType<typeof createSeatedCrowd>> } = { value: null };
     const pedestrians: Array<{ rig: FootballHumanoidRig; route: number }> = [];
+    const pedestrianPaths: Array<[number, number, number, number]> = [
+      [-95,-81,95,-81], [-95,101,95,101], [-128,-75,-128,90], [128,-75,128,90],
+      [-170,-115,74,-115], [-160,130,150,130]
+    ];
     const avatarShadow = new THREE.CanvasTexture((() => {
       const c = document.createElement('canvas'); c.width = c.height = 64;
       const ctx = c.getContext('2d')!, gradient = ctx.createRadialGradient(32,32,1,32,32,31);
@@ -658,22 +667,71 @@ export const Experiencia3DModule: React.FC = () => {
     })());
     void loadFootballHumanoid().then(() => {
       if (disposed) return;
-      const avatar = createFootballHumanoid({ id: 'explorer', name: 'Explorador', number: '1', team: 'A', lineGroup: 'Mediocampistas',
+      const avatar = createFootballHumanoid({ id: 'explorer', name: 'Explorador', number: '', team: 'A', lineGroup: 'Mediocampistas',
         roleLabel: '', visible: true, x: 50, z: 50, yawDeg: 0, heightScale: 1.05, keypoints: [] },
         { name: activeInstitution.name, primaryColor: activeInstitution.primaryColor || '#2E8B6D', secondaryColor: '#ffffff',
-          shortsColor: '#172334', socksColor: activeInstitution.primaryColor || '#2E8B6D', gkColor: '#C68A32', visible: true }, avatarShadow);
+          shortsColor: '#172334', socksColor: activeInstitution.primaryColor || '#2E8B6D', gkColor: '#C68A32', visible: true }, avatarShadow,
+        { style: 'civil' });
       if (avatar) {
         explorer.avatar = avatar;
         avatar.labelSprite.visible = false; avatar.selectionRing.visible = false; avatar.influenceRing.visible = false;
         avatar.root.visible = false; scene.add(avatar.root);
         const colors = ['#526d82','#886a51','#526c56','#745b70','#475d72','#9b7856'];
-        colors.forEach((color, i) => {
+        Array.from({ length: 18 }, (_, i) => i).forEach(i => {
+          const color = colors[i % colors.length];
           const rig = createFootballHumanoid({ id: `visitor_${i}`, name: 'Visitante', number: '', team: 'B', lineGroup: 'Mediocampistas',
             roleLabel: '', visible: true, x: 50, z: 50, yawDeg: 0, heightScale: 0.96 + (i%3)*0.045, keypoints: [] },
-            { name: 'Visitantes', primaryColor: color, secondaryColor: color, shortsColor: '#263241', socksColor: '#394653', gkColor: color, visible: true }, avatarShadow);
+            { name: 'Visitantes', primaryColor: color, secondaryColor: color, shortsColor: ['#263241','#52504a','#273a50'][i%3], socksColor: '#394653', gkColor: color, visible: true }, avatarShadow,
+            { style: 'civil', skinTint: ['#e8bb99','#b87e5d','#906047','#f0c6a5','#a47051','#d99b76'][i%6] });
           if (rig) { rig.labelSprite.visible=false; rig.selectionRing.visible=false; rig.influenceRing.visible=false;
-            rig.root.visible=false; scene.add(rig.root); pedestrians.push({rig,route:i}); }
+            rig.root.scale.x *= 0.91 + (i%4)*0.055;
+            scene.add(rig.root); pedestrians.push({rig,route:i}); }
         });
+        const makeRig = (id: string, name: string, number: string, team: 'A' | 'B', appearance: HumanoidAppearance = {}) =>
+          createFootballHumanoid({ id, name, number, team, lineGroup: id === 'city_keeper' ? 'Arquero' : 'Mediocampistas', roleLabel: '', visible: true,
+            x: 50, z: 50, yawDeg: 0, keypoints: [] },
+            { name: activeInstitution.name, primaryColor: team === 'A' ? activeInstitution.primaryColor || '#2E8B6D' : '#C83246',
+              secondaryColor: '#ffffff', shortsColor: '#172334', socksColor: team === 'A' ? '#2E8B6D' : '#C83246',
+              gkColor: '#C68A32', visible: true }, avatarShadow, appearance);
+        for (const actor of [...world.pitchActors, ...world.agilityActors, ...(world.gymActor ? [world.gymActor] : [])]) {
+          const rig = makeRig(actor.id, actor.name, actor.number, actor.team, { skinTint: ['#e8bb99','#b87e5d','#906047','#f0c6a5'][Number(actor.number)%4 || 0] });
+          if (!rig) continue;
+          for (const child of actor.rig.root.children) {
+            if (child !== actor.hitMesh && child !== actor.visionCone && child !== actor.rig.selectionRing &&
+              child !== actor.rig.influenceRing && child !== actor.rig.labelSprite) child.visible = false;
+          }
+          rig.labelSprite.visible = false; rig.selectionRing.visible = false; rig.influenceRing.visible = false;
+          actor.rig.root.add(rig.root); detailedActors.set(actor.id, rig);
+        }
+        for (const [i, sp] of world.sprinters.entries()) {
+          const rig = makeRig('city_sprinter_'+i, 'Velocista', String(21+i), i === 0 ? 'A' : 'B');
+          if (!rig) continue;
+          for (const child of sp.rig.root.children) child.visible = false;
+          rig.labelSprite.visible = false; rig.selectionRing.visible = false; rig.influenceRing.visible = false;
+          sp.rig.root.add(rig.root); extras.push(rig); sprinterRigs[i] = rig;
+        }
+        const keeper = makeRig('city_keeper', 'Arquero', '1', 'B');
+        if (keeper) {
+          for (const child of world.challengeGK.root.children) child.visible = false;
+          keeper.labelSprite.visible = false; keeper.selectionRing.visible = false; keeper.influenceRing.visible = false;
+          world.challengeGK.root.add(keeper.root); extras.push(keeper); keeperRig = keeper;
+        }
+        for (const [i, swimmer] of world.swimmers.entries()) {
+          const rig = makeRig('city_swimmer_'+i, 'Nadador', '', 'B', { style: 'swim', skinTint: ['#e8bb99','#b87e5d','#906047','#f0c6a5'][i%4] });
+          if (!rig) continue;
+          for (const child of swimmer.group.children) child.visible = false;
+          for (const child of rig.root.children) if (child !== rig.model) child.visible = false;
+          rig.root.rotation.x = Math.PI/2; rig.root.position.set(0, -0.05, -0.85);
+          swimmer.group.add(rig.root); swimmerRigs[i] = rig; extras.push(rig);
+        }
+        void createSeatedCrowd(avatarShadow, world.crowdBaseTransforms.length).then(crowd => {
+          if (!crowd) return;
+          if (disposed) { crowd.dispose(); return; }
+          crowdState.value = crowd;
+          crowd.mesh.instanceMatrix = world.crowdInstanced.instanceMatrix;
+          crowd.mesh.instanceColor = world.crowdInstanced.instanceColor;
+          world.root.add(crowd.mesh); world.crowdInstanced.visible = false;
+        }).catch(() => undefined);
       }
     }).catch(() => undefined);
     world.root.updateMatrixWorld(true);
@@ -939,41 +997,37 @@ export const Experiencia3DModule: React.FC = () => {
         delta
       );
 
-      // Use the skinned model near the explorer; distant players retain the lighter rig.
-      const nearby = [...world.pitchActors, ...world.agilityActors, ...(world.gymActor ? [world.gymActor] : [])]
-        .map(actor => ({ actor, distance: camera.position.distanceTo(actor.rig.root.position) }))
-        .filter(item => item.distance < 45).sort((a,b) => a.distance-b.distance).slice(0, 6);
-      const nearIds = new Set(nearby.map(item => item.actor.id));
       for (const actor of [...world.pitchActors, ...world.agilityActors, ...(world.gymActor ? [world.gymActor] : [])]) {
-        let entry = detailedActors.get(actor.id);
-        if (!entry && explorer.avatar && nearIds.has(actor.id)) {
-          const rig = createFootballHumanoid({ id: actor.id, name: actor.name, number: actor.number, team: actor.team,
-            lineGroup: 'Mediocampistas', roleLabel: actor.role, visible: true, x: 50, z: 50, yawDeg: 0, keypoints: [] },
-            { name: activeInstitution.name, primaryColor: actor.team === 'A' ? activeInstitution.primaryColor || '#2E8B6D' : '#C83246',
-              secondaryColor: '#ffffff', shortsColor: '#172334', socksColor: actor.team === 'A' ? '#2E8B6D' : '#C83246', gkColor: '#C68A32', visible: true }, avatarShadow);
-          if (rig) {
-            const original = actor.rig.root.children.filter(obj => obj !== actor.hitMesh && obj !== actor.visionCone).map(obj => ({ obj, visible: obj.visible }));
-            rig.labelSprite.visible = false; rig.selectionRing.visible = false; rig.influenceRing.visible = false;
-            actor.rig.root.add(rig.root);
-            entry = { rig, original, active: false }; detailedActors.set(actor.id, entry);
-          }
+        const rig = detailedActors.get(actor.id);
+        if (!rig) continue;
+        if (actor.kind === 'gym_squat') {
+          const sq = (Math.sin(simTimeSec * 2.5) + 1) * 0.5;
+          poseFootballHumanoid(rig, 'quieto', 0, 0, clockSec, simTimeSec, delta);
+          bendHumanoid(rig, [['LeftUpperLeg', -sq*0.88], ['RightUpperLeg', -sq*0.88],
+            ['LeftLowerLeg', sq*1.45], ['RightLowerLeg', sq*1.45], ['Chest', sq*0.24],
+            ['LeftUpperArm', -0.5], ['RightUpperArm', -0.5]]);
+          rig.root.position.y = -sq*0.34;
+        } else {
+          poseFootballHumanoid(rig, actor.kind === 'formation' ? 'quieto' : actor.currentSpeedMps > 5.8 ? 'esprintar' : actor.currentSpeedMps > 2.4 ? 'correr' : 'caminar',
+            simTimeSec*7 + actor.phaseOffset, simSpeedRef.current > 0 ? actor.currentSpeedMps : 0, clockSec, simTimeSec, delta);
         }
-        if (!entry) continue;
-        const active = nearIds.has(actor.id);
-        if (active !== entry.active) {
-          entry.original.forEach(({ obj, visible }) => { obj.visible = active ? false : visible; });
-          entry.rig.root.visible = active; entry.active = active;
-        }
-        if (active) poseFootballHumanoid(entry.rig, actor.currentSpeedMps > 5.8 ? 'esprintar' : actor.currentSpeedMps > 2.4 ? 'correr' : 'caminar',
-          simTimeSec*7 + actor.phaseOffset, simSpeedRef.current > 0 ? actor.currentSpeedMps : 0, clockSec, simTimeSec, delta);
       }
+      sprinterRigs.forEach((rig, i) => poseFootballHumanoid(rig, 'esprintar', simTimeSec*10+i, simSpeedRef.current > 0 ? 7.5 : 0, clockSec, simTimeSec, delta));
+      if (keeperRig && world.challengeGK.root.visible) poseFootballHumanoid(keeperRig, 'marcar', simTimeSec*5, 2.2, clockSec, simTimeSec, delta);
+      swimmerRigs.forEach((rig, i) => {
+        poseFootballHumanoid(rig, 'quieto', 0, 0, clockSec, simTimeSec, delta);
+        const stroke = simTimeSec*5 + i*1.4;
+        bendHumanoid(rig, [['LeftUpperArm', Math.sin(stroke)*1.7-1.2], ['RightUpperArm', -Math.sin(stroke)*1.7-1.2],
+          ['LeftUpperLeg', Math.sin(stroke*2)*0.24], ['RightUpperLeg', -Math.sin(stroke*2)*0.24]]);
+      });
       for (const { rig, route } of pedestrians) {
-        const t = clockSec * 0.026 + route * 1.13;
-        const x = Math.sin(t)*91, z = route%2 ? 100.7 : -80.7;
-        rig.root.position.set(x, 0.03, z);
-        rig.root.rotation.y = Math.cos(t) >= 0 ? Math.PI/2 : -Math.PI/2;
-        rig.root.visible = camera.position.distanceTo(rig.root.position) < 55;
-        if (rig.root.visible) poseFootballHumanoid(rig, 'caminar', clockSec*6+route, 1.8, clockSec, clockSec, delta);
+        const [ax,az,bx,bz] = pedestrianPaths[route % pedestrianPaths.length];
+        const length = Math.hypot(bx-ax,bz-az);
+        const cycle = (clockSec*(1.25+(route%3)*0.17)/length + Math.floor(route/pedestrianPaths.length)*0.61) % 2;
+        const forward = cycle < 1, t = forward ? cycle : 2-cycle;
+        rig.root.position.set(ax+(bx-ax)*t + (route%3-1)*0.65, 0.03, az+(bz-az)*t + (route%3-1)*0.65);
+        rig.root.rotation.y = Math.atan2(bx-ax,bz-az) + (forward ? 0 : Math.PI);
+        poseFootballHumanoid(rig, 'caminar', clockSec*6+route, 1.8, clockSec, clockSec, delta);
       }
 
       // Camera Logic
@@ -1217,24 +1271,11 @@ export const Experiencia3DModule: React.FC = () => {
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       envRT.dispose();
       const avatar = explorer.avatar;
-      if (avatar) {
-        scene.remove(avatar.root); releaseFootballHumanoid(avatar);
-        avatar.root.traverse(obj => { if (obj instanceof THREE.Mesh) {
-          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
-        } });
-      }
-      for (const { rig } of detailedActors.values()) {
-        rig.root.removeFromParent(); releaseFootballHumanoid(rig);
-        rig.root.traverse(obj => { if (obj instanceof THREE.Mesh) {
-          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
-        } });
-      }
-      for (const { rig } of pedestrians) {
-        scene.remove(rig.root); releaseFootballHumanoid(rig);
-        rig.root.traverse(obj => { if (obj instanceof THREE.Mesh) {
-          for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
-        } });
-      }
+      if (avatar) disposeCityHumanoid(avatar);
+      for (const rig of detailedActors.values()) disposeCityHumanoid(rig);
+      for (const { rig } of pedestrians) disposeCityHumanoid(rig);
+      for (const rig of extras) disposeCityHumanoid(rig);
+      crowdState.value?.dispose();
       avatarShadow.dispose();
       disposeComplexWorld(world);
       renderer.dispose();
