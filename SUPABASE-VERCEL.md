@@ -18,3 +18,8 @@ La integración oficial de Supabase con Vercel también puede proporcionar `POST
 Los planes gratuitos tienen límites de uso y condiciones propias. Supabase puede pausar proyectos gratuitos con poca actividad. Vercel Hobby está sujeto a sus condiciones de uso; revisá si tu uso es elegible antes de publicar. No se activan planes pagos desde este código.
 
 La publicación de la interfaz no migra automáticamente las copias locales de cada navegador ni los archivos multimedia. Las funciones que dependen de ellos pueden no funcionar en una instalación alojada hasta completar su adaptación.
+# Publicación automática desde esta PC
+
+Al abrir SPORTPRO localmente, `scripts/vercel-sync.mjs` consulta la rama `main` de GitHub y publica sus cambios en el proyecto `sportpro-universe-app` de Vercel. Usa la sesión de Vercel de esta PC. Solo publica archivos del commit remoto.
+
+La publicación funciona mientras el proceso esté abierto y esta PC tenga conexión. El enlace directo de Vercel con GitHub sigue pendiente porque Vercel no reconoce acceso de escritura al repositorio.
