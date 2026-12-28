@@ -46,7 +46,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-          globPatterns: ['**/*.{css,html,ico,svg,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png'],
+          globPatterns: ['**/*.{css,html,ico,svg,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png', 'assets/football/*.glb'],
           globIgnores: ['**/assets/aistudio/**', '**/src/assets/**'],
           runtimeCaching: [
             {

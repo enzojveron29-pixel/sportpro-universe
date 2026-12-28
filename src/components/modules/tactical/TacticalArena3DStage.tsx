@@ -1,8 +1,12 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { disposeTacticalGroup } from '../../../lib/tacticalPitchDetails';
+import {
+  createFootballHumanoid, footballSharedResources, loadFootballHumanoid, poseFootballHumanoid,
+  releaseFootballHumanoid, type FootballHumanoidRig,
+} from '../../../lib/footballHumanoid';
 import {
   CameraPresetId,
   FieldObjectKind,
@@ -149,7 +153,16 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
     const isSwRef = useRef<boolean>(false);
     const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
     const controlsRef = useRef<OrbitControls | null>(null);
-    const playerRigsRef = useRef<Map<string, ArticulatedPlayerRig>>(new Map());
+    const playerRigsRef = useRef<Map<string, ArticulatedPlayerRig | FootballHumanoidRig>>(new Map());
+    const [footballAssetState, setFootballAssetState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const usesFootballHumanoid = props.project.sportId === 'futbol' || props.project.sportId === 'futsal';
+    useEffect(() => {
+      if (!usesFootballHumanoid) return;
+      let current = true;
+      loadFootballHumanoid().then(() => { if (current) setFootballAssetState('ready'); })
+        .catch(() => { if (current) setFootballAssetState('error'); });
+      return () => { current = false; };
+    }, [usesFootballHumanoid]);
     const ballMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
     const objectMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
     const stadiumGroupRef = useRef<THREE.Group | null>(null);
@@ -686,13 +699,11 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
           rig.influenceRing.visible = p.project.layers.influence;
           rig.labelSprite.visible = p.project.layers.names;
 
-          applyPlayerPose(
-            rig,
-            evPl ? evPl.action : 'quieto',
-            evPl ? evPl.movePhase : 0,
-            evPl ? evPl.speedMps : 0,
-            clockSec
-          );
+          const action = evPl ? evPl.action : 'quieto';
+          const phase = evPl ? evPl.movePhase : 0;
+          const speed = evPl ? evPl.speedMps : 0;
+          if ('kind' in rig) poseFootballHumanoid(rig, action, phase, speed, clockSec, p.currentTimeSec, dt);
+          else applyPlayerPose(rig, action, phase, speed, clockSec);
         }
 
         for (const b of p.project.balls) {
@@ -765,7 +776,8 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         controls.dispose();
         envTarget.dispose();
         pmrem.dispose();
-        const shared = sharedTexRef.current ? [sharedTexRef.current.shadow, sharedTexRef.current.net] : [];
+        for (const rig of playerRigsRef.current.values()) if ('kind' in rig) releaseFootballHumanoid(rig);
+        const shared = [...footballSharedResources(), ...(sharedTexRef.current ? [sharedTexRef.current.shadow, sharedTexRef.current.net] : [])];
         if (stadiumGroupRef.current) disposeTacticalGroup(stadiumGroupRef.current, stadiumDisposablesRef.current);
         if (entitiesGroupRef.current) disposeTacticalGroup(entitiesGroupRef.current, [], shared);
         if (overlaysGroupRef.current) disposeTacticalGroup(overlaysGroupRef.current);
@@ -870,7 +882,8 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       if (!container || !tex) return;
 
       // Clear previous entity meshes cleanly
-      disposeTacticalGroup(container, [], [tex.shadow, tex.net]);
+      for (const rig of playerRigsRef.current.values()) if ('kind' in rig) releaseFootballHumanoid(rig);
+      disposeTacticalGroup(container, [], [tex.shadow, tex.net, ...footballSharedResources()]);
       while (container.children.length > 0) {
         container.remove(container.children[0]);
       }
@@ -883,7 +896,10 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       // Players
       for (const pl of props.project.players) {
         const uniform = pl.team === 'B' ? props.project.teams.B : props.project.teams.A;
-        const rig = createArticulatedPlayerRig(pl, uniform, tex.shadow);
+        if (usesFootballHumanoid && footballAssetState === 'loading') continue;
+        const rig = usesFootballHumanoid && footballAssetState === 'ready'
+          ? createFootballHumanoid(pl, uniform, tex.shadow) || createArticulatedPlayerRig(pl, uniform, tex.shadow)
+          : createArticulatedPlayerRig(pl, uniform, tex.shadow);
         const m = fieldPercentToMeters(pl.x, pl.z, props.project.sportId);
         rig.root.position.set(m.xM, 0, m.zM);
         rig.root.rotation.y = (pl.yawDeg * Math.PI) / 180;
@@ -909,7 +925,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         container.add(mesh);
         objectMeshesRef.current.set(obj.id, mesh);
       }
-    }, [entitiesKey]);
+    }, [entitiesKey, footballAssetState, usesFootballHumanoid]);
 
     // 4. Rebuild Tactical Trajectory / Zones / Arrows Overlays cleanly
     const overlaysKey = JSON.stringify({
@@ -942,12 +958,19 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
     }, [overlaysKey]);
 
     return (
+      <div className="relative w-full h-full">
       <div
         ref={mountRef}
         className={`w-full h-full relative overflow-hidden ${
           props.activeTool !== 'select' && props.activeTool !== 'move' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
         }`}
       />
+      {usesFootballHumanoid && footballAssetState !== 'ready' && (
+        <div role="status" className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 rounded-lg bg-slate-900/90 px-3 py-1 text-xs text-white">
+          {footballAssetState === 'loading' ? 'Cargando futbolistas 3D…' : 'No se pudo cargar el modelo 3D. Se usa la vista anterior.'}
+        </div>
+      )}
+      </div>
     );
   }
 );

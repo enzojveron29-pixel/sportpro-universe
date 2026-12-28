@@ -408,7 +408,7 @@ export function addTrainingFloodlights(parent: THREE.Group, length: number, widt
 }
 
 // Release generated GPU resources when a scene is rebuilt. Shared textures are retained.
-export function disposeTacticalGroup(group: THREE.Object3D, extras: Array<{ dispose: () => void }> = [], shared: THREE.Texture[] = []) {
+export function disposeTacticalGroup(group: THREE.Object3D, extras: Array<{ dispose: () => void }> = [], shared: Array<{ dispose: () => void }> = []) {
   const resources = new Set<{ dispose: () => void }>(extras);
   const protectedTextures = new Set(shared);
   group.traverse(obj => {
@@ -425,6 +425,6 @@ export function disposeTacticalGroup(group: THREE.Object3D, extras: Array<{ disp
     }
   });
   resources.forEach(resource => {
-    if (!(resource instanceof THREE.Texture) || !protectedTextures.has(resource)) resource.dispose();
+    if (!protectedTextures.has(resource)) resource.dispose();
   });
 }

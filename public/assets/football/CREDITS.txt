@@ -1,0 +1,12 @@
+SPORTPRO UNIVERSE — football humanoid
+
+Character: Male Athlete Character, Mint
+https://mint.gg/free-3d-models/male-athlete-character
+License: CC0 1.0 Universal
+
+Motion clips: Mesh2Motion
+https://mesh2motion.org/
+License: CC0 1.0 Universal
+
+The bundled GLB retains the idle, walk, jog, sprint and jump clips.
+SPORTPRO applies team colors, kit details and numbers at runtime.
