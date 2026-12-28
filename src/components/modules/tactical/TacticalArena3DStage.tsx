@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { disposeTacticalGroup } from '../../../lib/tacticalPitchDetails';
+import { advancePlayerMotion, motionAction, type PlayerMotion } from '../../../lib/tacticalPlayerMotion';
 import {
   createFootballHumanoid, footballSharedResources, loadFootballHumanoid, poseFootballHumanoid,
   releaseFootballHumanoid, type FootballHumanoidRig,
@@ -154,6 +155,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
     const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
     const controlsRef = useRef<OrbitControls | null>(null);
     const playerRigsRef = useRef<Map<string, ArticulatedPlayerRig | FootballHumanoidRig>>(new Map());
+    const playerMotionRef = useRef<Map<string, PlayerMotion>>(new Map());
     const [footballAssetState, setFootballAssetState] = useState<'loading' | 'ready' | 'error'>('loading');
     const usesFootballHumanoid = props.project.sportId === 'futbol' || props.project.sportId === 'futsal';
     useEffect(() => {
@@ -599,6 +601,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       // Animation Loop
       let rafId = 0;
       let lastTs = performance.now();
+      let lastTimeline = propsRef.current.currentTimeSec;
       const tmpFwd = new THREE.Vector3();
       const tmpRight = new THREE.Vector3();
       const followTargetVec = new THREE.Vector3();
@@ -619,6 +622,9 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
         lastTs = now;
         const p = propsRef.current;
+        const timelineDelta = p.currentTimeSec - lastTimeline;
+        const seek = (!p.isPlaying && Math.abs(timelineDelta) > 0.00001) || timelineDelta < -0.001 || timelineDelta > 0.3;
+        lastTimeline = p.currentTimeSec;
 
         // 1. Keyboard Free-Flight Navigation
         if (keysPressedRef.current.size > 0) {
@@ -688,8 +694,17 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
           const nx = evPl ? evPl.x : pl.x;
           const nz = evPl ? evPl.z : pl.z;
           const m = fieldPercentToMeters(nx, nz, p.project.sportId);
-          rig.root.position.set(m.xM, 0, m.zM);
-          rig.root.rotation.y = evPl ? evPl.yawRad : (pl.yawDeg * Math.PI) / 180;
+          const targetAction = evPl ? evPl.action : 'quieto';
+          const targetSpeed = evPl ? evPl.speedMps : 0;
+          const motion = advancePlayerMotion(playerMotionRef.current.get(pl.id), {
+            x: m.xM, z: m.zM,
+            yaw: evPl ? evPl.yawRad : (pl.yawDeg * Math.PI) / 180,
+            speed: targetSpeed, distancePhase: evPl?.movePhase || 0,
+            playing: p.isPlaying, snap: seek,
+          }, dt);
+          playerMotionRef.current.set(pl.id, motion);
+          rig.root.position.set(motion.x, 0, motion.z);
+          rig.root.rotation.y = motion.yaw;
 
           const isSel = p.selectedEntity?.type === 'player' && p.selectedEntity.id === pl.id;
           rig.selectionRing.visible = p.project.layers.markers || isSel;
@@ -699,9 +714,9 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
           rig.influenceRing.visible = p.project.layers.influence;
           rig.labelSprite.visible = p.project.layers.names;
 
-          const action = evPl ? evPl.action : 'quieto';
-          const phase = evPl ? evPl.movePhase : 0;
-          const speed = evPl ? evPl.speedMps : 0;
+          const action = motionAction(motion, targetAction, p.isPlaying);
+          const phase = motion.phase;
+          const speed = motion.speed;
           if ('kind' in rig) poseFootballHumanoid(rig, action, phase, speed, clockSec, p.currentTimeSec, dt);
           else applyPlayerPose(rig, action, phase, speed, clockSec);
         }
@@ -774,6 +789,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
         controls.dispose();
+        playerMotionRef.current.clear();
         envTarget.dispose();
         pmrem.dispose();
         for (const rig of playerRigsRef.current.values()) if ('kind' in rig) releaseFootballHumanoid(rig);
@@ -888,6 +904,8 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         container.remove(container.children[0]);
       }
       playerRigsRef.current.clear();
+      const playerIds = new Set(props.project.players.map(pl => pl.id));
+      for (const id of playerMotionRef.current.keys()) if (!playerIds.has(id)) playerMotionRef.current.delete(id);
       ballMeshesRef.current.clear();
       objectMeshesRef.current.clear();
 

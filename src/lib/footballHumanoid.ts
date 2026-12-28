@@ -37,6 +37,7 @@ export interface FootballHumanoidRig {
   model: THREE.Object3D;
   actions: Record<string, THREE.AnimationAction>;
   weights: Record<string, number>;
+  gaitOffsets: Record<string, number>;
   numberTexture: THREE.CanvasTexture;
   overrides: Array<{ bone: THREE.Object3D; rotation: THREE.Quaternion }>;
 }
@@ -194,6 +195,7 @@ export function createFootballHumanoid(player: TacticalPlayer, uniform: TeamUnif
 
   const mixer = new THREE.AnimationMixer(model);
   const actions: Record<string, THREE.AnimationAction> = {}, weights: Record<string, number> = {};
+  const gaitOffsets: Record<string, number> = {};
   const hips = model.getObjectByName('Hips');
   for (const clip of asset.animations) {
     // Keep vertical weight shifts while tactical paths control horizontal travel.
@@ -208,12 +210,23 @@ export function createFootballHumanoid(player: TacticalPlayer, uniform: TeamUnif
       tracks.push(fixed);
     }
     const inPlace = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    // Align the left leg's forward stride across walk, jog and sprint before blending.
+    const thigh = tracks.find(t => t.name === 'LeftUpperLeg.quaternion');
+    let bestForward = -Infinity, strideStart = 0;
+    if (thigh && ['walk', 'jog', 'sprint'].includes(clip.name)) {
+      for (let i = 0; i < thigh.times.length; i++) {
+        const q = i * 4;
+        const forward = -2 * (thigh.values[q + 1] * thigh.values[q + 2] + thigh.values[q + 3] * thigh.values[q]);
+        if (forward > bestForward) { bestForward = forward; strideStart = thigh.times[i]; }
+      }
+    }
+    gaitOffsets[clip.name] = strideStart;
     const action = mixer.clipAction(inPlace);
     weights[clip.name] = clip.name === 'idle-subtle' ? 1 : 0;
     action.setEffectiveWeight(weights[clip.name]).play();
     actions[clip.name] = action;
   }
-  return { kind: 'footballHumanoid', root, model, selectionRing, influenceRing, labelSprite, mixer, actions, weights, numberTexture: tex, overrides: [] };
+  return { kind: 'footballHumanoid', root, model, selectionRing, influenceRing, labelSprite, mixer, actions, weights, gaitOffsets, numberTexture: tex, overrides: [] };
 }
 
 export function poseFootballHumanoid(rig: FootballHumanoidRig, action: PlayerActionType, phase: number, speed: number, clock: number, time: number, dt: number) {
@@ -229,7 +242,7 @@ export function poseFootballHumanoid(rig: FootballHumanoidRig, action: PlayerAct
     if (Math.abs(desired - rig.weights[name]) < 0.001) rig.weights[name] = desired;
     clipAction.setEffectiveWeight(rig.weights[name]);
     const duration = clipAction.getClip().duration;
-    clipAction.time = (name === 'idle-subtle' ? clock : name === 'jump-2' ? time : phase / (2 * Math.PI) * duration) % duration;
+    clipAction.time = (name === 'idle-subtle' ? clock : name === 'jump-2' ? time : phase / (2 * Math.PI) * duration + (rig.gaitOffsets[name] || 0)) % duration;
   }
   rig.mixer.update(0);
   const rotate = (name: string, x: number, y = 0) => {
