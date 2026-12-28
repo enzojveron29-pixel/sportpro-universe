@@ -14876,7 +14876,11 @@ export async function createServer() {
     createdAt: string;
   }
 
+  let bulkEquivalencesInCloud: ServerBulkEquivalence[] = [];
+  let bulkHistoryInCloud: ServerBulkHistoryItem[] = [];
+
   function readBulkEquivFile(): ServerBulkEquivalence[] {
+    if (supabaseStoreEnabled) return bulkEquivalencesInCloud;
     try {
       if (!fs.existsSync(BULK_EQUIV_FILE)) return [];
       const parsed = JSON.parse(fs.readFileSync(BULK_EQUIV_FILE, 'utf-8'));
@@ -14887,6 +14891,7 @@ export async function createServer() {
   }
 
   function writeBulkEquivFile(list: ServerBulkEquivalence[]) {
+    if (supabaseStoreEnabled) { bulkEquivalencesInCloud = list.slice(0, 2000); return; }
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       fs.writeFileSync(BULK_EQUIV_FILE, JSON.stringify(list.slice(0, 2000), null, 2), 'utf-8');
@@ -14896,6 +14901,7 @@ export async function createServer() {
   }
 
   function readBulkHistoryFile(): ServerBulkHistoryItem[] {
+    if (supabaseStoreEnabled) return bulkHistoryInCloud;
     try {
       if (!fs.existsSync(BULK_HISTORY_FILE)) return [];
       const parsed = JSON.parse(fs.readFileSync(BULK_HISTORY_FILE, 'utf-8'));
@@ -14906,6 +14912,7 @@ export async function createServer() {
   }
 
   function writeBulkHistoryFile(list: ServerBulkHistoryItem[]) {
+    if (supabaseStoreEnabled) { bulkHistoryInCloud = list.slice(0, 500); return; }
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       fs.writeFileSync(BULK_HISTORY_FILE, JSON.stringify(list.slice(0, 500), null, 2), 'utf-8');
@@ -15403,6 +15410,8 @@ export async function createServer() {
       membershipPlans: membershipPlanOverrides,
       attendance: attendanceRecords,
       splash: persistedSplashConfig,
+      bulkEquivalences: bulkEquivalencesInCloud,
+      bulkHistory: bulkHistoryInCloud,
     }),
     restore: (data) => {
       registrationsMap.clear();
@@ -15412,6 +15421,8 @@ export async function createServer() {
       membershipPlanOverrides = (Array.isArray(data.membershipPlans) ? data.membershipPlans : []) as MembershipPlanPriceOverride[];
       attendanceRecords.splice(0, attendanceRecords.length, ...((Array.isArray(data.attendance) ? data.attendance : []) as ServerAttendanceRecord[]));
       persistedSplashConfig = (data.splash ?? null) as ServerSplashConfig | null;
+      bulkEquivalencesInCloud = (Array.isArray(data.bulkEquivalences) ? data.bulkEquivalences : []) as ServerBulkEquivalence[];
+      bulkHistoryInCloud = (Array.isArray(data.bulkHistory) ? data.bulkHistory : []) as ServerBulkHistoryItem[];
     },
   };
 

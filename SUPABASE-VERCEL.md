@@ -1,6 +1,6 @@
 # SPORTPRO en Supabase y Vercel
 
-La app conserva el modo local. Si el servidor recibe `SUPABASE_DATABASE_URL`, usa PostgreSQL para los registros de instituciones, inscripciones, planes, asistencia y pantalla inicial. Las demás áreas mantienen sus integraciones actuales con Firebase o el navegador. Los archivos y el chat en tiempo real todavía requieren adaptación para Vercel; su disco temporal no sirve como almacenamiento permanente y el servidor WebSocket local no se ejecuta allí.
+La app conserva el modo local. Si el servidor recibe `SUPABASE_DATABASE_URL` o `POSTGRES_URL`, usa PostgreSQL para instituciones, inscripciones, planes, asistencia, pantalla inicial, equivalencias e historial de importaciones. Las demás áreas mantienen sus integraciones actuales con Firebase o el navegador. Los archivos y el chat en tiempo real todavía requieren adaptación para Vercel; su disco temporal no sirve como almacenamiento permanente y el servidor WebSocket local no se ejecuta allí.
 
 ## Preparar la base
 
