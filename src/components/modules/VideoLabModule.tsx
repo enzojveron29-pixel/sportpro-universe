@@ -351,6 +351,8 @@ export const VideoLabModule: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loopRange, setLoopRange] = useState({ startSec: 0, endSec: 15, enabled: false });
   const [resolvedLocalBlobUrl, setResolvedLocalBlobUrl] = useState<string | null>(null);
+  const [mediaLoadState, setMediaLoadState] = useState<{ videoId: string; status: 'idle' | 'loading' | 'ready' | 'error'; message?: string }>({ videoId: '', status: 'idle' });
+  const [mediaRetry, setMediaRetry] = useState(0);
   const playerMediaRefs = useRef<{ videoEl: HTMLVideoElement | null; simCanvasEl: HTMLCanvasElement | null }>({
     videoEl: null,
     simCanvasEl: null,
@@ -363,8 +365,14 @@ export const VideoLabModule: React.FC = () => {
     setResolvedLocalBlobUrl(null);
 
     if (activeVideo?.streamUrl) {
+      setMediaLoadState({ videoId: activeVideo.id, status: 'ready' });
       return undefined;
     }
+    if (!activeVideo?.storagePath && !activeVideo?.localMediaKey) {
+      setMediaLoadState({ videoId: activeVideo?.id || '', status: 'idle' });
+      return undefined;
+    }
+    setMediaLoadState({ videoId: activeVideo.id, status: 'loading' });
     if (activeVideo?.storagePath || activeVideo?.localMediaKey) {
       const load = activeVideo.storagePath
         ? cloudFileObjectUrl(activeVideo.storagePath)
@@ -374,15 +382,26 @@ export const VideoLabModule: React.FC = () => {
           if (url) URL.revokeObjectURL(url);
           return;
         }
+        if (!url) {
+          setMediaLoadState({ videoId: activeVideo.id, status: 'error',
+            message: activeVideo.localMediaKey
+              ? 'Este video está guardado solo en el dispositivo donde se importó. Volvé a cargarlo aquí para reproducirlo.'
+              : 'Supabase no devolvió el archivo. Reintentá abrirlo desde la biblioteca.' });
+          return;
+        }
         createdBlobUrl = url;
         setResolvedLocalBlobUrl(url);
-      }).catch(() => { if (active) notify('No se pudo abrir el video desde la nube.'); });
+        setMediaLoadState({ videoId: activeVideo.id, status: 'ready' });
+      }).catch((error: unknown) => {
+        if (active) setMediaLoadState({ videoId: activeVideo.id, status: 'error',
+          message: error instanceof Error ? error.message : 'No se pudo recuperar el archivo de video.' });
+      });
     }
     return () => {
       active = false;
       if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     };
-  }, [activeVideo?.id, activeVideo?.streamUrl, activeVideo?.localMediaKey, activeVideo?.storagePath, notify]);
+  }, [activeVideo?.id, activeVideo?.streamUrl, activeVideo?.localMediaKey, activeVideo?.storagePath, mediaRetry]);
 
   const effectiveVideoUrl = useMemo(() => {
     if (!activeVideo) return null;
@@ -393,6 +412,11 @@ export const VideoLabModule: React.FC = () => {
         return `${activeVideo.streamUrl}?${qs.toString()}`;
       }
       return activeVideo.streamUrl;
+    }
+    if (activeVideo.serverFileId) {
+      const qs = new URLSearchParams({ role: effectiveRole });
+      if (viewerAthleteIds[0]) qs.set('athleteId', viewerAthleteIds[0]);
+      return `/api/videolab/files/${encodeURIComponent(activeVideo.institutionId)}/${encodeURIComponent(activeVideo.serverFileId)}?${qs.toString()}`;
     }
     return resolvedLocalBlobUrl;
   }, [activeVideo, effectiveRole, viewerAthleteIds, resolvedLocalBlobUrl]);
@@ -821,6 +845,10 @@ export const VideoLabModule: React.FC = () => {
                 <VideoLabProPlayer
                   video={activeVideo}
                   resolvedVideoUrl={effectiveVideoUrl}
+                  mediaLoadStatus={mediaLoadState.videoId === activeVideo.id ? mediaLoadState.status : 'loading'}
+                  mediaLoadError={mediaLoadState.videoId === activeVideo.id ? mediaLoadState.message : undefined}
+                  onRetryMedia={() => setMediaRetry(value => value + 1)}
+                  onOpenLibrary={() => setActiveSection('biblioteca')}
                   bookmarks={workspace.bookmarks.filter((b) => b.videoId === activeVideo.id)}
                   shortcuts={workspace.shortcuts}
                   jumpSeconds={workspace.jumpSeconds}

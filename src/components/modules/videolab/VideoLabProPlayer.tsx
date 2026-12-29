@@ -33,6 +33,10 @@ import { VideoLabYouTubePlayer } from './VideoLabYouTubePlayer';
 interface VideoLabProPlayerProps {
   video: VideoLabVideoAsset;
   resolvedVideoUrl: string | null;
+  mediaLoadStatus?: 'idle' | 'loading' | 'ready' | 'error';
+  mediaLoadError?: string;
+  onRetryMedia?: () => void;
+  onOpenLibrary?: () => void;
   bookmarks: VideoLabBookmark[];
   shortcuts: VideoLabKeyboardShortcuts;
   jumpSeconds: number;
@@ -65,6 +69,10 @@ const ASPECT_OPTIONS: Array<{ id: VideoLabVideoAsset['aspectRatio']; label: stri
 export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
   video,
   resolvedVideoUrl,
+  mediaLoadStatus = 'idle',
+  mediaLoadError,
+  onRetryMedia,
+  onOpenLibrary,
   bookmarks,
   shortcuts,
   jumpSeconds,
@@ -442,8 +450,15 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
           ) : video.storageMode === 'tactical_sim' ? (
             <canvas ref={simCanvasRef} width={1280} height={720} className="w-full h-full object-contain" />
           ) : (
-            <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-400">
-              El video todavía no está disponible. Revisá la conexión o volvé a abrirlo desde la biblioteca.
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-300">
+              <p>{mediaLoadStatus === 'loading' ? 'Recuperando el archivo de video desde la nube…' :
+                mediaLoadError || 'Este registro no tiene un archivo de video vinculado.'}</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {mediaLoadStatus === 'error' && onRetryMedia && <button type="button" onClick={onRetryMedia}
+                  className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white">Reintentar carga</button>}
+                {mediaLoadStatus !== 'loading' && onOpenLibrary && <button type="button" onClick={onOpenLibrary}
+                  className="rounded-lg border border-white/20 px-3 py-2 text-xs font-semibold">Ir a Biblioteca</button>}
+              </div>
             </div>
           )}
 

@@ -5,10 +5,15 @@ const SUPABASE_PREFIX = 'supabase://';
 const PART_BYTES = 512 * 1024;
 const MAX_BYTES = 50 * 1024 * 1024;
 let provider: Promise<boolean> | undefined;
-export function hasSupabaseFiles(): Promise<boolean> {
-  return provider ??= fetch('/api/health', { cache: 'no-store' })
+let providerCheckedAt = 0;
+export function hasSupabaseFiles(forceRefresh = false): Promise<boolean> {
+  if (forceRefresh || !provider || Date.now() - providerCheckedAt > 30_000) {
+    providerCheckedAt = Date.now();
+    provider = fetch('/api/health', { cache: 'no-store' })
     .then(async (r) => r.ok && (await r.json() as { database?: string }).database === 'supabase')
     .catch(() => false);
+  }
+  return provider;
 }
 function parseSupabasePath(path: string): [string, string] {
   const [institution, id, ...rest] = path.slice(SUPABASE_PREFIX.length).split('/');
@@ -22,7 +27,10 @@ async function mediaRequest(institution: string, path: string, method = 'GET', b
     headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new Error('No se pudo completar la operación del archivo en Supabase.');
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(failure.error || `Supabase devolvió un error HTTP ${response.status} al recuperar el archivo.`);
+  }
   return response.json();
 }
 function toBase64(bytes: Uint8Array): string {
@@ -45,14 +53,27 @@ async function uploadSupabaseFile(institution: string, file: Blob, name: string,
 }
 async function readSupabaseFile(path: string): Promise<Blob> {
   const [institution, id] = parseSupabasePath(path);
-  const meta = await mediaRequest(institution, id) as { mime: string; parts: number };
-  const parts: BlobPart[] = [];
-  for (let i = 0; i < meta.parts; i++) {
-    const result = await mediaRequest(institution, `${id}/parts/${i}`) as { data: string };
-    const binary = atob(result.data);
-    parts.push(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+  const meta = await mediaRequest(institution, id) as { mime: string; size_bytes?: number; parts: number };
+  if (!Number.isInteger(meta.parts) || meta.parts < 1 || meta.parts > 100) {
+    throw new Error('El video guardado en Supabase tiene metadatos inválidos.');
   }
-  return new Blob(parts, { type: meta.mime });
+  const parts: BlobPart[] = [];
+  for (let start = 0; start < meta.parts; start += 6) {
+    const responses = await Promise.all(Array.from({ length: Math.min(6, meta.parts - start) }, (_, offset) =>
+      mediaRequest(institution, `${id}/parts/${start + offset}`) as Promise<{ data: string }>));
+    for (const result of responses) {
+      if (typeof result.data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(result.data)) {
+        throw new Error('Falta una parte del video en Supabase. Reintentá abrirlo desde la biblioteca.');
+      }
+      const binary = atob(result.data);
+      parts.push(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+    }
+  }
+  const blob = new Blob(parts, { type: meta.mime || 'video/mp4' });
+  if (meta.size_bytes && blob.size !== meta.size_bytes) {
+    throw new Error('El video recibido quedó incompleto. Reintentá cargarlo desde la biblioteca.');
+  }
+  return blob;
 }
 
 export async function uploadCloudFile(params: {
