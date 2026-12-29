@@ -1,0 +1,5 @@
+COCO SSD Lite MobileNet V2 TensorFlow.js model
+Source: https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/
+Project: https://github.com/tensorflow/tfjs-models/tree/master/coco-ssd
+TensorFlow.js models are distributed under the Apache License, Version 2.0.
+The model detects generic objects, including people; it does not identify athletes.

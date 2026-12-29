@@ -108,6 +108,9 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
   const [audioTracks, setAudioTracks] = useState<Array<{ id: string; label: string; enabled: boolean }>>([]);
   const [durationSec, setDurationSec] = useState(video.durationSec || 0);
   const [nativeAspect, setNativeAspect] = useState(16 / 9);
+  const [corsFallback, setCorsFallback] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+  useEffect(() => { setCorsFallback(false); setMediaError(''); }, [resolvedVideoUrl]);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = viewportRef.current;
@@ -136,7 +139,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
 
   useEffect(() => {
     onVideoElementReady?.(videoRef.current, simCanvasRef.current);
-  }, [resolvedVideoUrl, video.id, onVideoElementReady]);
+  }, [resolvedVideoUrl, video.id, onVideoElementReady, corsFallback]);
 
   // Preserve exact playback position whenever aspect ratio / zoom / source props re-sync
   const seekTo = useCallback(
@@ -164,7 +167,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
     } else {
       el.pause();
     }
-  }, [isPlaying, playbackRate, volume, muted, resolvedVideoUrl, onPlayingChange]);
+  }, [isPlaying, playbackRate, volume, muted, resolvedVideoUrl, onPlayingChange, corsFallback]);
 
   // Simulation clock loop when playing tactical canvas mode
   useEffect(() => {
@@ -383,10 +386,22 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
               }}/>
           ) : resolvedVideoUrl ? (
             <video
+              key={resolvedVideoUrl + (corsFallback ? ':direct' : ':cors')}
               ref={videoRef}
               src={resolvedVideoUrl}
-              crossOrigin="anonymous"
+              crossOrigin={corsFallback ? undefined : 'anonymous'}
               playsInline
+              onError={() => {
+                let external = false;
+                try { external = new URL(resolvedVideoUrl, window.location.href).origin !== window.location.origin && /^https?:/i.test(resolvedVideoUrl); } catch { /* invalid URL */ }
+                if (external && !corsFallback) {
+                  setCorsFallback(true);
+                  setMediaError('La fuente permite reproducción directa; la captura y el tracking pueden estar restringidos.');
+                } else {
+                  setMediaError('No se pudo reproducir este archivo. Revisá la URL o cargá un MP4/WebM compatible.');
+                  onPlayingChange(false);
+                }
+              }}
               onLoadedMetadata={(e) => {
                 const el = e.currentTarget;
                 if (el.videoWidth && el.videoHeight) setNativeAspect(el.videoWidth / el.videoHeight);
@@ -451,6 +466,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
         </div>
       </div>
 
+      {mediaError && <p role="status" className="bg-amber-500/10 px-4 py-2 text-xs text-amber-200">{mediaError}</p>}
       {/* Scrubbing Timeline & Markers Bar */}
       <div className="px-4 pt-3 pb-2 bg-[#111722] border-t border-white/[0.08] space-y-2">
         <div className="relative flex items-center">

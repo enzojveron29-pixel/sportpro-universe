@@ -70,17 +70,18 @@ function openVideoBlobDB(): Promise<IDBDatabase> {
 }
 
 export async function saveVideoBlobLocal(key: string, file: Blob): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
+  if (typeof indexedDB === 'undefined') throw new Error('Este navegador no permite guardar videos en el dispositivo.');
   try {
     const db = await openVideoBlobDB();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       tx.objectStore(IDB_STORE).put(file, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
     });
   } catch {
-    // Non-fatal if browser denies IndexedDB quota
+    throw new Error('No se pudo guardar el video en el dispositivo. Revisá el espacio disponible y los permisos del navegador.');
   }
 }
 

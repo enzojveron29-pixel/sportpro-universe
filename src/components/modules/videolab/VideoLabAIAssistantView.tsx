@@ -31,6 +31,7 @@ import {
   callVideoLabAIAnalyze,
 } from '../../../lib/videolabStorage';
 import { formatTimecode } from '../../../lib/videoLabUtils';
+import { analyzeVideoLabLocally, type VideoLabTask } from '../../../lib/videoLabLocalAnalysis';
 
 interface VideoLabAIAssistantViewProps {
   activeVideo: VideoLabVideoAsset;
@@ -74,6 +75,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
   const [includeCurrentFrame, setIncludeCurrentFrame] = useState(true);
   const [frameEvidence, setFrameEvidence] = useState<number | null>(null);
   const [externalAvailable, setExternalAvailable] = useState(false);
+  const [analysisMode, setAnalysisMode] = useState<'local' | 'external'>('local');
   useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/videolab/ai/status', { signal: controller.signal }).then(r => r.json())
@@ -106,8 +108,8 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
       reportDraftMarkdown: `${summary}\n\n${videoClips.map(c => `${formatTimecode(c.timestampSec)} · ${c.title || c.tag}${c.comment ? ` — ${c.comment}` : ''}`).join('\n')}` });
   };
 
-  const runGeminiTask = async (
-    taskType: 'qa' | 'tactical_report' | 'player_report' | 'rival_report' | 'suggest_clips' | 'analyze_frame',
+  const runAnalysis = async (
+    taskType: VideoLabTask,
     customPrompt: string
   ) => {
     setLoading(true);
@@ -117,6 +119,13 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
       const frameTime = videoEl && videoEl.readyState >= 2 ? videoEl.currentTime : null;
       const frame = frameTime !== null && (includeCurrentFrame || taskType === 'analyze_frame') ? getCaptureFrameBase64() : null;
       if (taskType === 'analyze_frame' && !frame) throw new Error('Abrí un video reproducible y esperá a que cargue el fotograma.');
+      if (analysisMode === 'local' || !externalAvailable) {
+        const result = await analyzeVideoLabLocally({ task: taskType, prompt: customPrompt, video: activeVideo,
+          clips: videoClips, frame, frameTime });
+        setAiResult(result);
+        setFrameEvidence(taskType === 'analyze_frame' ? frameTime : null);
+        return;
+      }
       const result = await callVideoLabAIAnalyze({
         taskType,
         prompt: customPrompt,
@@ -153,7 +162,22 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
       setAiResult(result);
       setFrameEvidence(taskType === 'analyze_frame' && frame ? frameTime : null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error consultando al asistente IA.');
+      if (analysisMode === 'external') {
+        try {
+          const video = getVideoOrCanvasEl().videoEl;
+          const local = await analyzeVideoLabLocally({ task: taskType, prompt: customPrompt, video: activeVideo,
+            clips: videoClips, frame: taskType === 'analyze_frame' ? getCaptureFrameBase64() : undefined,
+            frameTime: video?.readyState && video.readyState >= 2 ? video.currentTime : null });
+          setAiResult(local);
+          setFrameEvidence(taskType === 'analyze_frame' ? video?.currentTime ?? null : null);
+          setErrorMsg('La IA externa no respondió. Se muestra el análisis local disponible.');
+        } catch (fallbackError) {
+          setErrorMsg(fallbackError instanceof Error ? fallbackError.message :
+            err instanceof Error ? err.message : 'Falló la IA externa y el análisis local.');
+        }
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Error consultando al asistente IA.');
+      }
     } finally {
       setLoading(false);
     }
@@ -242,7 +266,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
               <p className="text-xs text-slate-400">
                 Analiza únicamente los eventos reales etiquetados, fichas tácticas y fotogramas capturados del video activo.
               </p>
-              <p className="mt-1 text-[11px] text-amber-300">{externalAvailable ? 'Las consultas externas envían el contexto al proveedor configurado.' : 'IA externa desactivada. El resumen local funciona sin servicios pagos.'}</p>
+              <p className="mt-1 text-[11px] text-amber-300">{analysisMode === 'external' ? 'Las consultas envían el contexto al proveedor externo.' : 'Modo local: analiza etiquetas, notas y colores del fotograma en este dispositivo.'}</p>
             </div>
             <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
               <input
@@ -254,15 +278,22 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
               <span>Adjuntar fotograma ({formatTimecode(currentTimeSec)})</span>
             </label>
           </div>
+          {externalAvailable && <label className="flex items-center gap-2 text-xs text-slate-300">
+            Motor de análisis
+            <select value={analysisMode} onChange={e => setAnalysisMode(e.target.value as 'local' | 'external')}
+              className="rounded-lg border border-white/15 bg-[#0B0F17] px-2 py-1">
+              <option value="local">Local</option><option value="external">Gemini externo</option>
+            </select>
+          </label>}
 
           {/* Quick Actions */}
           <div className="flex flex-wrap gap-1.5 text-xs">
             <button type="button" onClick={summarizeLocally} className="px-3 py-1.5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 text-emerald-300">Resumen local</button>
             <button
               type="button"
-              disabled={loading || !externalAvailable}
+              disabled={loading}
               onClick={() =>
-                runGeminiTask(
+                runAnalysis(
                   'analyze_frame',
                   'Analiza el fotograma actual: bloques visibles, espacios entre líneas y opciones de pase.'
                 )
@@ -274,9 +305,9 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             </button>
             <button
               type="button"
-              disabled={loading || !externalAvailable}
+              disabled={loading}
               onClick={() =>
-                runGeminiTask(
+                runAnalysis(
                   'suggest_clips',
                   'Sugiere una lista ordenada de clips del contexto para la charla de vestuario de mañana.'
                 )
@@ -288,9 +319,9 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             </button>
             <button
               type="button"
-              disabled={loading || !externalAvailable}
+              disabled={loading}
               onClick={() =>
-                runGeminiTask(
+                runAnalysis(
                   'tactical_report',
                   'Redacta un borrador de informe táctico colectivo basado en las jugadas etiquetadas.'
                 )
@@ -309,8 +340,8 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && prompt.trim() && !loading && externalAvailable) {
-                  void runGeminiTask('qa', prompt.trim());
+                if (e.key === 'Enter' && prompt.trim() && !loading) {
+                  void runAnalysis('qa', prompt.trim());
                 }
               }}
               placeholder="Ej: ¿Dónde sufrimos más intervalos defensivos según los clips etiquetados?"
@@ -318,8 +349,8 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             />
             <button
               type="button"
-              disabled={loading || !prompt.trim() || !externalAvailable}
-              onClick={() => runGeminiTask('qa', prompt.trim())}
+              disabled={loading || !prompt.trim()}
+              onClick={() => runAnalysis('qa', prompt.trim())}
               className="px-4 py-2 rounded-xl bg-[#3B7DDD] hover:bg-[#316BC2] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}

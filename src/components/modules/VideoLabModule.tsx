@@ -304,15 +304,14 @@ export const VideoLabModule: React.FC = () => {
   const [topCategory, setTopCategory] = useState<string>('Todas');
 
   const [activeVideoId, setActiveVideoId] = useState<string>(
-    () => visibleVideos[0]?.id || workspace.videos[0]?.id || ''
+    () => visibleVideos[0]?.id || ''
   );
 
   const activeVideo = useMemo(
     () =>
       visibleVideos.find((v) => v.id === activeVideoId) ||
-      visibleVideos[0] ||
-      workspace.videos[0],
-    [visibleVideos, workspace.videos, activeVideoId]
+      visibleVideos[0],
+    [visibleVideos, activeVideoId]
   );
 
   useEffect(() => {
@@ -464,20 +463,16 @@ export const VideoLabModule: React.FC = () => {
   );
 
   const captureCurrentBase64Jpeg = useCallback((): string | null => {
-    const { videoEl, simCanvasEl } = playerMediaRefs.current;
+    const { videoEl } = playerMediaRefs.current;
     const canvas = document.createElement('canvas');
-    canvas.width = 960;
-    canvas.height = 540;
+    canvas.width = 640;
+    canvas.height = videoEl?.videoWidth && videoEl.videoHeight ? Math.round(640 * videoEl.videoHeight / videoEl.videoWidth) : 360;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     try {
       if (videoEl && videoEl.readyState >= 2) {
-        ctx.drawImage(videoEl, 0, 0, 960, 540);
-        return canvas.toDataURL('image/jpeg', 0.8);
-      }
-      if (simCanvasEl) {
-        ctx.drawImage(simCanvasEl, 0, 0, 960, 540);
-        return canvas.toDataURL('image/jpeg', 0.8);
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.65);
       }
     } catch {
       return null;
@@ -1145,6 +1140,7 @@ export const VideoLabModule: React.FC = () => {
                     setCurrentTimeSec(0); setIsPlaying(false); setLoopRange({ startSec: 0, endSec: 15, enabled: false });
                     updateWorkspace((prev) => ({ ...prev, videos: [video, ...prev.videos] }));
                     setActiveVideoId(video.id);
+                    setActiveSection('reproductor');
                   }}
                   onUpdateVideo={(vidId, patch) => {
                     const target = workspace.videos.find((v) => v.id === vidId);
@@ -1188,7 +1184,7 @@ export const VideoLabModule: React.FC = () => {
                         refreshStorage
                       );
                     }
-                    if (video.localMediaKey) {
+                    if (video.localMediaKey && !workspace.videos.some((v) => v.id !== video.id && v.localMediaKey === video.localMediaKey)) {
                       void deleteVideoBlobLocal(video.localMediaKey);
                     }
                     updateWorkspace((prev) => ({
@@ -1467,6 +1463,11 @@ export const VideoLabModule: React.FC = () => {
                   getMediaElements={() => playerMediaRefs.current}
                   capturedFrames={capturedFrames.filter(f => f.videoId === activeVideo.id)}
                   onClearPendingBox={() => setPendingPickedBox(null)}
+                  onPickDetectedBox={box => {
+                    setIsPlaying(false);
+                    setTrackingOverlayMode('view');
+                    setPendingPickedBox(box);
+                  }}
                   onSetOverlayMode={setTrackingOverlayMode}
                   onSelectTrackId={setSelectedTrackId}
                   onSeekTo={setCurrentTimeSec}

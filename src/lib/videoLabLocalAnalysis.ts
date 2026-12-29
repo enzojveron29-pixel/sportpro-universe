@@ -1,0 +1,100 @@
+import type { VideoLabEventClip, VideoLabVideoAsset } from '../types/videolab';
+import type { VideoLabAIResult } from './videolabStorage';
+import { formatTimecode } from './videoLabUtils';
+
+export type VideoLabTask = 'qa' | 'tactical_report' | 'player_report' | 'rival_report' | 'suggest_clips' | 'analyze_frame';
+
+const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const stopWords = new Set(['donde', 'cuales', 'cuantos', 'cuantas', 'como', 'para', 'sobre', 'desde', 'segun', 'clips', 'video', 'equipo', 'jugadas', 'mostrar', 'analiza', 'tactico', 'tactica', 'mas', 'los', 'las', 'del', 'que', 'una', 'uno']);
+const clipText = (clip: VideoLabEventClip) => normalize([
+  clip.title, clip.tag, clip.phase, clip.teamSide, clip.outcome, clip.description,
+  clip.comment, ...(clip.players || []), ...(clip.tags || []),
+].join(' '));
+
+function readFrameColors(dataUrl: string): Promise<{ brightness: number; green: number }> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const timer = window.setTimeout(() => reject(new Error('No se pudo leer el fotograma a tiempo.')), 8000);
+    image.onerror = () => { window.clearTimeout(timer); reject(new Error('No se pudo leer el fotograma.')); };
+    image.onload = () => {
+      window.clearTimeout(timer);
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160; canvas.height = 90;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) throw new Error('No se pudo abrir el lienzo.');
+        ctx.drawImage(image, 0, 0, 160, 90);
+        const pixels = ctx.getImageData(0, 0, 160, 90).data;
+        let light = 0, green = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+          light += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          if (g > r * 1.12 && g > b * 1.12 && g > 35) green++;
+        }
+        const count = pixels.length / 4;
+        resolve({ brightness: Math.round(light / count / 255 * 100), green: Math.round(green / count * 100) });
+      } catch (error) { reject(error); }
+    };
+    image.src = dataUrl;
+  });
+}
+
+export async function analyzeVideoLabLocally(input: {
+  task: VideoLabTask; prompt: string; video: VideoLabVideoAsset; clips: VideoLabEventClip[];
+  frame?: string | null; frameTime?: number | null;
+}): Promise<VideoLabAIResult> {
+  const { task, video, frame, frameTime } = input;
+  const clips = input.clips.filter(c => c.videoId === video.id);
+  const words = normalize(input.prompt).match(/[a-z0-9]+/g)?.filter(w => w.length > 2 && !stopWords.has(w)) || [];
+  const scored = clips.map(clip => {
+    const text = clipText(clip);
+    return { clip, score: words.reduce((n, w) => n + (text.includes(w) || (w.length >= 6 && text.includes(w.slice(0, 6))) ? 1 : 0), 0) };
+  });
+  const matches = task === 'qa' && words.length ? scored.filter(s => s.score > 0) : scored;
+  const relevant = matches.sort((a, b) => b.score - a.score || a.clip.startSec - b.clip.startSec).map(s => s.clip);
+  const counts = new Map<string, number>();
+  relevant.forEach(c => counts.set(c.tag || c.phase, (counts.get(c.tag || c.phase) || 0) + 1));
+  const breakdown = [...counts].sort((a, b) => b[1] - a[1]).map(([tag, n]) => tag + ': ' + n).join(' · ');
+  const gaps: string[] = ['El análisis local usa las etiquetas y notas registradas; no identifica jugadores ni jugadas por sí solo.'];
+  let summary = relevant.length
+    ? 'En ' + video.title + ' hay ' + relevant.length + ' eventos coincidentes. ' + breakdown + '.'
+    : clips.length ? 'No encontré etiquetas o notas que coincidan con la consulta. Probá con el nombre de una acción o jugador.'
+      : 'Todavía no hay eventos etiquetados para este video. Marcá jugadas para generar un análisis basado en registros.';
+  if (task === 'qa' && relevant.length && /donde|zona|sector|ubicacion/.test(normalize(input.prompt))) {
+    const zones = [0, 0, 0];
+    relevant.forEach(c => { if (c.pitchPos && Number.isFinite(c.pitchPos.x)) zones[Math.max(0, Math.min(2, Math.floor(c.pitchPos.x / (100 / 3))))]++; });
+    const positioned = zones.reduce((a, b) => a + b, 0);
+    summary += positioned
+      ? ' Con posición registrada: tercio izquierdo de la imagen ' + zones[0] + ', central ' + zones[1] + ', derecho ' + zones[2] + '.'
+      : ' No hay posiciones registradas para ubicar las acciones en la cancha.';
+  }
+  if (task === 'analyze_frame') {
+    if (!frame || frameTime == null) throw new Error('Abrí un archivo de video reproducible para analizar un fotograma real.');
+    const colors = await readFrameColors(frame);
+    summary = 'Fotograma ' + formatTimecode(frameTime, true) + ': brillo medio ' + colors.brightness +
+      '% y píxeles de predominio verde ' + colors.green + '%. Estas medidas de color no identifican posiciones ni líneas de pase.';
+    try {
+      const { detectPeopleInJpeg } = await import('./videoLabPersonDetector');
+      const people = await detectPeopleInJpeg(frame);
+      summary += ' El detector encontró ' + people.length + ' posibles personas en la imagen.';
+      gaps.push('La detección puede omitir personas lejanas o confundir árbitros y jugadores; revisá el fotograma.');
+    } catch {
+      gaps.push('No se pudo ejecutar el detector visual en este dispositivo. Las medidas de color siguen disponibles.');
+    }
+    gaps.push('La cobertura verde es una estimación por color; puede incluir uniformes y omitir partes del campo.');
+  }
+  const observations = (task === 'analyze_frame' && frameTime != null
+    ? relevant.filter(c => c.startSec <= frameTime && c.endSec >= frameTime) : relevant).slice(0, 12)
+    .map(c => ({ timestamp: formatTimecode(c.startSec, true), observation: (c.title || c.tag) + ' · ' + c.phase +
+      (c.comment || c.description ? ' — ' + (c.comment || c.description) : ''), evidenceSource: 'Evento ' + c.id }));
+  const suggested = (task === 'suggest_clips'
+    ? [...relevant].sort((a, b) => Number(!!b.starred) - Number(!!a.starred) ||
+      Number(b.outcome === 'Crítico') - Number(a.outcome === 'Crítico') || a.startSec - b.startSec)
+    : relevant).slice(0, 12);
+  const insights = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([tag, n]) => tag + ': ' + n + ' registros etiquetados.');
+  return { model: 'Análisis local de registros', summary, verifiedObservations: observations,
+    tacticalInsights: insights, suggestedClipIds: suggested.map(c => c.id), dataGaps: gaps,
+    reportDraftMarkdown: ['# ' + video.title, summary, ...observations.map(o => '- ' + o.timestamp + ' · ' + o.observation),
+      '## Límites', ...gaps.map(g => '- ' + g)].join('\n\n') };
+}

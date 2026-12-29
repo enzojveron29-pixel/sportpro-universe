@@ -1,6 +1,7 @@
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import type { VideoLabWorkspaceState } from '../types/videolab';
+import { hasSupabaseFiles } from './cloudFiles';
 
 const COLLECTION = 'dynamic_module_records';
 const ROOT = 'videolab_pro_workspace';
@@ -40,7 +41,9 @@ async function writeWorkspace(ws: VideoLabWorkspaceState): Promise<void> {
     data: { payloadJson: inline ? payload : '', payloadRevision: revision, partCount: count, updatedAtISO: ws.updatedAtISO } }, { merge: true });
 }
 
-export function syncVideoLabWorkspaceToFirestore(ws: VideoLabWorkspaceState): Promise<void> {
+export async function syncVideoLabWorkspaceToFirestore(ws: VideoLabWorkspaceState): Promise<void> {
+  // The cloud store bridge persists the workspace when Supabase is active.
+  if (await hasSupabaseFiles()) return;
   if (!auth.currentUser?.emailVerified) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const key = ws.institutionId;
@@ -59,7 +62,7 @@ export function syncVideoLabWorkspaceToFirestore(ws: VideoLabWorkspaceState): Pr
   });
 }
 
-export function subscribeVideoLabWorkspaceFirestore(institutionId: string, onRemoteWorkspace: (ws: VideoLabWorkspaceState) => void): () => void {
+function subscribeLegacyWorkspace(institutionId: string, onRemoteWorkspace: (ws: VideoLabWorkspaceState) => void): () => void {
   if (!auth.currentUser?.emailVerified || !institutionId) return () => {};
   let generation = 0;
   const unsubscribe = onSnapshot(record(institutionId, ROOT), snap => {
@@ -88,4 +91,13 @@ export function subscribeVideoLabWorkspaceFirestore(institutionId: string, onRem
     })().catch(() => undefined);
   }, err => handleFirestoreError(err, OperationType.GET, `institutions/${institutionId}/${COLLECTION}/${ROOT}`));
   return () => { generation++; unsubscribe(); };
+}
+
+export function subscribeVideoLabWorkspaceFirestore(institutionId: string, onRemoteWorkspace: (ws: VideoLabWorkspaceState) => void): () => void {
+  let cancelled = false;
+  let unsubscribe: (() => void) | undefined;
+  void hasSupabaseFiles().then(supabase => {
+    if (!cancelled && !supabase) unsubscribe = subscribeLegacyWorkspace(institutionId, onRemoteWorkspace);
+  });
+  return () => { cancelled = true; unsubscribe?.(); };
 }

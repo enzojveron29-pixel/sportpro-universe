@@ -50,6 +50,15 @@ export default defineConfig(() => {
           globIgnores: ['**/assets/aistudio/**', '**/src/assets/**'],
           runtimeCaching: [
             {
+              urlPattern: /\/models\/coco-ssd\/(model\.json|group1-shard\d+of\d+)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'videolab-vision-model-v1',
+                expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 90 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
               urlPattern: /\/assets\/.*\.js$/i,
               handler: 'StaleWhileRevalidate',
               options: {
@@ -142,6 +151,7 @@ export default defineConfig(() => {
         output: {
           manualChunks(id: string) {
             if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/@tensorflow/') || id.includes('/@tensorflow-models/')) return 'vendor-vision';
             if (id.includes('/three/')) return 'vendor-three';
             if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
             if (id.includes('/exceljs/')) return 'vendor-exceljs';

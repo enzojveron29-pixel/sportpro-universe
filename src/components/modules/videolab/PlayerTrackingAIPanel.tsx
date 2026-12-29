@@ -41,6 +41,7 @@ import {
   snapBoxAtPoint,
   trackBoxInFrame,
 } from '../../../lib/playerTrackingAI';
+import type { PersonCandidate } from '../../../lib/videoLabPersonDetector';
 import { TrackingOverlayMode } from './PlayerTrackingOverlay';
 import { drawTacticalBroadcastSimFrame, exportVideoLabReportPDF } from '../../../lib/videolabStorage';
 import { formatTimecode } from '../../../lib/videoLabUtils';
@@ -77,6 +78,7 @@ interface PlayerTrackingAIPanelProps {
   getMediaElements: () => { videoEl: HTMLVideoElement | null; simCanvasEl: HTMLCanvasElement | null };
   capturedFrames: VideoLabReportFrame[];
   onClearPendingBox: () => void;
+  onPickDetectedBox: (box: { x: number; y: number; w: number; h: number; isClick: boolean }) => void;
   onSetOverlayMode: (mode: TrackingOverlayMode) => void;
   onSelectTrackId: (id: string | null) => void;
   onSeekTo: (timeSec: number) => void;
@@ -112,6 +114,7 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
   getMediaElements,
   capturedFrames,
   onClearPendingBox,
+  onPickDetectedBox,
   onSetOverlayMode,
   onSelectTrackId,
   onSeekTo,
@@ -130,6 +133,45 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
   const cvCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const confirmFormRef = useRef<HTMLDivElement | null>(null);
   const stopFlagRef = useRef(false);
+  const detectionGeneration = useRef(0);
+  const [detecting, setDetecting] = useState(false);
+  const [candidates, setCandidates] = useState<{ time: number; boxes: Array<PersonCandidate & { preview: string }> } | null>(null);
+  useEffect(() => {
+    setCandidates(null);
+    setDetecting(false);
+    return () => { detectionGeneration.current++; };
+  }, [activeVideo.id]);
+
+  const detectPeople = async () => {
+    const video = getMediaElements().videoEl;
+    if (!video || video.readyState < 2) {
+      onNotify('Abrí un archivo de video compatible para detectar personas.'); return;
+    }
+    onPausePlayback();
+    const generation = ++detectionGeneration.current;
+    setDetecting(true); setCandidates(null);
+    try {
+      const { snapshotForDetection, detectVideoLabPeople } = await import('../../../lib/videoLabPersonDetector');
+      const time = video.currentTime;
+      const snapshot = snapshotForDetection(video);
+      const boxes = await detectVideoLabPeople(snapshot);
+      if (generation !== detectionGeneration.current) return;
+      const previews = boxes.slice(0, 30).map(box => {
+        const crop = document.createElement('canvas');
+        crop.width = 72; crop.height = 96;
+        const ctx = crop.getContext('2d');
+        ctx?.drawImage(snapshot, box.x * snapshot.width / 100, box.y * snapshot.height / 100,
+          box.w * snapshot.width / 100, box.h * snapshot.height / 100, 0, 0, 72, 96);
+        return { ...box, preview: crop.toDataURL('image/jpeg', 0.7) };
+      });
+      setCandidates({ time, boxes: previews });
+      if (!previews.length) onNotify('No se detectaron personas con suficiente confianza en este fotograma.');
+    } catch (error) {
+      if (generation === detectionGeneration.current) onNotify(error instanceof Error ? error.message : 'No se pudo ejecutar la detección visual.');
+    } finally {
+      if (generation === detectionGeneration.current) setDetecting(false);
+    }
+  };
 
   useEffect(() => {
     if (pendingPickedBox && confirmFormRef.current) {
@@ -697,6 +739,36 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
           </div>
         </div>
       )}
+
+      <div className="rounded-xl border border-sky-500/30 bg-[#111722] p-4 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="font-bold text-white">Detectar personas con IA local</h3>
+            <p className="text-slate-400">Pausá el video y detectá candidatos. Elegí uno y asignale su identidad.</p></div>
+          <button type="button" disabled={detecting || isYoutube} onClick={() => void detectPeople()}
+            className="rounded-lg bg-sky-700 px-3 py-2 font-semibold text-white disabled:opacity-40">
+            {detecting ? 'Detectando…' : 'Detectar en fotograma'}
+          </button>
+        </div>
+        {candidates && <div>
+          <p className="mb-2 text-slate-400">{candidates.boxes.length} candidatos · {formatTimecode(candidates.time, true)}. Revisá cada recuadro.</p>
+          <div className="flex flex-wrap gap-2">
+            {candidates.boxes.map((box, index) => <button key={index} type="button"
+              className="rounded-lg border border-white/15 p-1 text-white hover:border-sky-400"
+              onClick={() => {
+                const video = getMediaElements().videoEl;
+                if (!video || Math.abs(video.currentTime - candidates.time) > 0.5) {
+                  setCandidates(null); onNotify('El fotograma cambió. Volvé a detectar personas.'); return;
+                }
+                onPausePlayback();
+                onPickDetectedBox({ x: box.x + box.w / 2, y: box.y + box.h / 2, w: box.w, h: box.h, isClick: false });
+                setCandidates(null);
+              }}>
+              <img src={box.preview} alt="" className="h-20 w-14 rounded object-cover"/>
+              <span>{index + 1} · {Math.round(box.score * 100)}%</span>
+            </button>)}
+          </div>
+        </div>}
+      </div>
 
       {/* Confirm newly picked player box */}
       {pendingPickedBox && (
