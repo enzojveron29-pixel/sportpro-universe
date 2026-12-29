@@ -96,6 +96,7 @@ import { isGymHubModule, type GymHubModuleId } from './lib/gymHubStore';
 import { recordPrincipalAreaUsage } from './lib/principalAreaSort';
 import { FinanceSuiteModules } from './components/modules/FinanceSuiteModules';
 import { InstitutionalAdminModule } from './components/modules/InstitutionalAdminModule';
+import { InstitutionInvitations } from './components/InstitutionInvitations';
 import { CommunityAndCommsModules } from './components/modules/CommunityAndCommsModules';
 import { AnalyticsSuiteModules } from './components/modules/AnalyticsSuiteModules';
 import { StrategicIntelligenceModule } from './components/modules/StrategicIntelligenceModule';
@@ -425,6 +426,7 @@ const ModuleViewport: React.FC = React.memo(() => {
 
 
 
+      <InstitutionInvitations />
       {renderModule()}
 
       {!studioMode && effectiveModuleId !== 'superadmin_ultra' && (

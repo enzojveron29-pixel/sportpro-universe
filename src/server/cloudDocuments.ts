@@ -1,9 +1,29 @@
 import { Router, type Request, type Response } from 'express';
 import { isCloudDataKey } from '../lib/cloudDataKeys.ts';
 import { database, supabaseStoreEnabled } from './supabaseStore.ts';
+import { currentAccess } from './institutionAccess.ts';
+import { decideAccess } from '../lib/institutionAccess.ts';
 
-type Actor = { uid: string; institutionId?: string; isSuperadmin: boolean };
+type Actor = { uid: string; email:string; institutionId?: string; isSuperadmin: boolean };
 type ResolveActor = (req: Request) => Promise<Actor | null>;
+
+// A browser store is a whole document. A feature grant or a restricted team
+// scope cannot safely authorize reading or replacing that entire document.
+const cloudModules:Record<string,string>={
+ sportpro_attendance_sys_v3_:'asistencia',sportpro_eval_fisica_pro_v2_:'evaluaciones',
+ sportpro_gym_hub_v1_:'gimnasio',sportpro_finanzas_v2_:'finanzas',sportpro_hr_v2_:'recursos_humanos',
+ sportpro_tactical_arena_v2_:'tactica',sportpro_cuaderno_dt_v1_:'tactica',sportpro_videolab_pro_v3_:'videolab',
+ sportpro_planning_pro_v1_:'planificaciones',sportpro_planning_hub_v3_:'planificaciones',sportpro_planning_v2_:'planificaciones',
+ sportpro_centro_dt_v2_:'entrenamientos',sportpro_training_lab_v1_:'entrenamientos',sportpro_salud_v2_:'ficha_medica',
+ sportpro_disciplina_v2_:'categorias',sportpro_convocatorias_v2_:'convocatorias_citaciones',
+ sp_competencias_store_v1_:'competencias',sportpro_partidos_sheets_v1_:'partidos',sportpro_categories_v2_:'categorias',
+ sportpro_categorias_v2_:'categorias',sportpro_calendar_v2_:'calendario',sportpro_exercises_v2_:'ejercicios',
+ sportpro_exercise_pro_v1_:'ejercicios',sportpro_central_personas_v1_:'personas',
+};
+export function cloudAccessModule(key:string, institution:string):string|null {
+ const prefix=Object.keys(cloudModules).find(p=>key===p+institution);
+ return prefix?cloudModules[prefix]:null;
+}
 
 // Each signed-in user keeps their own browser store copy within an institution.
 export function cloudDocumentsRouter(resolveActor: ResolveActor) {
@@ -13,8 +33,22 @@ export function cloudDocumentsRouter(resolveActor: ResolveActor) {
     try {
       const actor = await resolveActor(req);
       const institution = String(req.query.institutionId || req.body?.institutionId || '');
-      if (!actor || !institution || (!actor.isSuperadmin && actor.institutionId !== institution)) {
+      if (!actor || !institution) {
         res.status(403).json({ error: 'No se pudo abrir la copia de esta institución.' }); return;
+      }
+      const version=await currentAccess(institution);
+      if (!version && !actor.isSuperadmin && actor.institutionId !== institution) {
+        res.status(403).json({error:'Sin acceso a esta institución.'});return;
+      }
+      if(version) {
+        const key=String(req.body?.key||(/^\/[^/]+$/.test(req.path)&&req.path!=='/chunks'?decodeURIComponent(req.path.slice(1)) : ''));
+        const module=cloudAccessModule(key,institution);
+        const list=req.method==='GET'&&req.path==='/';
+        const action=req.method==='GET'?'view':'edit';
+        if(!list && (!module || !decideAccess(version.policy,actor.email,`${module}:access`,action))) {
+          res.status(403).json({error:'Tu permiso no incluye acceso al almacén completo de esta función.'});return;
+        }
+        res.locals.accessVersion=version;res.locals.accessEmail=actor.email;
       }
       res.locals.cloudOwner = actor.uid;
       res.locals.cloudInstitution = institution;
@@ -29,7 +63,8 @@ export function cloudDocumentsRouter(resolveActor: ResolveActor) {
       const [owner, institution] = scope(res);
       const rows = await database()`select key, revision from sportpro_app.cloud_documents where owner_uid = ${owner} and institution_id = ${institution}`;
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ documents: rows });
+      const version=res.locals.accessVersion;
+      res.json({ documents: version?rows.filter(r=>{const m=cloudAccessModule(r.key,institution);return m&&decideAccess(version.policy,res.locals.accessEmail,`${m}:access`,'view');}):rows });
     } catch { res.status(503).json({ error: 'No se pudieron listar las copias.' }); }
   });
   router.get('/:key', async (req, res) => {

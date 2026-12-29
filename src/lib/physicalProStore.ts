@@ -1,5 +1,6 @@
-import { collection, doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocsFromServer, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { getAccessSummary, authenticatedRequest, type AccessSummary } from './institutionAccessClient';
 import { components, defaultGuides, newId, type TestGuide } from './physicalProGuides';
 
 export interface PhysicalProfile {
@@ -94,10 +95,46 @@ export function comparable(a:TestResult,b:TestResult) {
    a.guide.unit===b.guide.unit && a.notes.trim()===b.notes.trim();
 }
 export type PhysicalCollection = 'physical_pro_profiles'|'physical_pro_protocols'|'physical_pro_evaluations';
+const physicalFeatures:Record<PhysicalCollection,string>={physical_pro_profiles:'evaluaciones:perfiles',physical_pro_protocols:'evaluaciones:protocolos',physical_pro_evaluations:'evaluaciones:pruebas'};
+type StoredPhysical={id:string;revision:number;data:unknown};
+const physicalPath=(inst:string,name:PhysicalCollection)=>'/api/institution-records/'+encodeURIComponent(inst)+'/'+encodeURIComponent(physicalFeatures[name]);
+const policyMode=async(inst:string)=>(await getAccessSummary(inst)).active;
+export async function previewPhysicalImport(inst:string,access:AccessSummary):Promise<{name:PhysicalCollection;data:{id:string}[]}[]> {
+ if(!auth.currentUser?.emailVerified)throw new Error('Se requiere una sesión verificada de Firebase para leer el historial anterior.');
+ const names=(Object.keys(physicalFeatures) as PhysicalCollection[]).filter(name=>['view','create'].every(action=>access.grants.some(g=>g.feature===physicalFeatures[name]&&g.action===action)));
+ if(!names.length)throw new Error('Necesitás permisos de lectura y creación sin restricciones para importar.');
+ return Promise.all(names.map(async name=>({name,data:(await getDocsFromServer(collection(db,'institutions',inst,name))).docs.map(d=>d.data().data as {id:string}).filter(d=>!!d?.id)})));
+}
+export async function importPhysicalRecord(inst:string,name:PhysicalCollection,data:{id:string}) {
+ await authenticatedRequest(physicalPath(inst,name)+'/'+encodeURIComponent(data.id),'PUT',{data,expectedRevision:0});
+}
+export async function authorizePhysicalExport(inst:string,id:string) {
+ if(await policyMode(inst)) await authenticatedRequest(physicalPath(inst,'physical_pro_evaluations')+'/'+encodeURIComponent(id)+'/authorize','POST',{});
+}
 export function subscribePhysical<T>(inst:string, name:PhysicalCollection, receive:(items:T[])=>void, error:(e:Error)=>void) {
- return onSnapshot(collection(db,'institutions',inst,name), snap=>receive(snap.docs.map(d=>d.data().data as T)), error);
+ let closed=false;let stop:(()=>void)|undefined;let timer:ReturnType<typeof setInterval>|undefined;
+ void policyMode(inst).then(active=>{
+   if(closed)return;
+   if(!active){stop=onSnapshot(collection(db,'institutions',inst,name),snap=>receive(snap.docs.map(d=>d.data().data as T)),error);return;}
+   let loading=false;
+   const poll=async()=>{
+     if(loading||closed)return;loading=true;
+     try {const r=await authenticatedRequest<{records:StoredPhysical[]}>(physicalPath(inst,name));if(!closed)receive(r.records.map(v=>v.data as T));}
+     catch(e){if(!closed){if((e as Error).message==='Sin acceso a esta función.')receive([]);else error(e as Error);}}
+     finally{loading=false;}
+   };
+   void poll();timer=setInterval(()=>void poll(),60000);
+ }).catch(e=>{if(!closed)error(e);});
+ return ()=>{closed=true;stop?.();if(timer)clearInterval(timer);};
 }
 export async function savePhysical(inst:string, name:PhysicalCollection, data:{id:string}, revision=false) {
+ if(await policyMode(inst)) {
+   const url=physicalPath(inst,name);
+   const r=await authenticatedRequest<{records:StoredPhysical[]}>(url);
+   const current=r.records.find(v=>v.id===data.id);
+   await authenticatedRequest(url+'/'+encodeURIComponent(data.id),'PUT',{data,expectedRevision:current?.revision||0});
+   return;
+ }
  const uid=auth.currentUser?.uid;
  if (!uid || !auth.currentUser?.emailVerified) throw new Error('Se requiere una sesión verificada.');
  const clean=JSON.parse(JSON.stringify(data));
@@ -109,8 +146,14 @@ export async function savePhysical(inst:string, name:PhysicalCollection, data:{i
  await batch.commit();
 }
 export function subscribeRevisions(inst:string,id:string,receive:(items:PhysicalEvaluation[])=>void,error:(e:Error)=>void) {
- return onSnapshot(collection(db,'institutions',inst,'physical_pro_evaluations',id,'revisions'),
+ let closed=false;let stop:(()=>void)|undefined;
+ void policyMode(inst).then(async active=>{
+   if(closed)return;
+   if(active){const r=await authenticatedRequest<{records:StoredPhysical[]}>(physicalPath(inst,'physical_pro_evaluations')+'/'+encodeURIComponent(id)+'/history');if(!closed)receive(r.records.map(v=>v.data as PhysicalEvaluation));return;}
+   stop=onSnapshot(collection(db,'institutions',inst,'physical_pro_evaluations',id,'revisions'),
    snap=>receive(snap.docs.map(d=>({data:d.data().data as PhysicalEvaluation,time:d.data().updatedAt?.toMillis?.() || 0}))
      .sort((a,b)=>b.time-a.time).map(x=>x.data)),error);
+ }).catch(e=>{if(!closed)error(e);});
+ return ()=>{closed=true;stop?.();};
 }
 

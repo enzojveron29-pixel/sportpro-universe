@@ -95,6 +95,7 @@ import {
   isModuleAllowedForActivity,
 } from '../lib/roleCapabilityMatrix';
 import { getAuthBearerToken } from '../lib/firebase';
+import { accessRequest, getAccessSummary, type AccessSummary } from '../lib/institutionAccessClient';
 import {
   clearLocalCredentialSession,
   loadLocalCredentialSession,
@@ -821,6 +822,38 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!user) return institutions[0] ?? EMPTY_INSTITUTION_PLACEHOLDER;
     return institutions.find((i) => i.id === user.activeInstitutionId) ?? institutions[0] ?? EMPTY_INSTITUTION_PLACEHOLDER;
   }, [institutions, user]);
+
+  const [accessEpoch,setAccessEpoch]=useState(0);
+  const [accessState,setAccessState]=useState<{key:string; summary:AccessSummary|null; error:boolean}|null>(null);
+  useEffect(()=>{
+    const refresh=()=>setAccessEpoch(n=>n+1);
+    window.addEventListener('sportpro-access-updated',refresh);
+    return ()=>window.removeEventListener('sportpro-access-updated',refresh);
+  },[]);
+  useEffect(()=>{
+    if(!user?.uid || !activeInstitution.id){setAccessState(null);return;}
+    const key=user.uid+':'+activeInstitution.id; let cancelled=false;
+    getAccessSummary(activeInstitution.id).then(summary=>{
+      if(!cancelled)setAccessState({key,summary,error:false});
+    }).catch(()=>{if(!cancelled)setAccessState({key,summary:null,error:true});});
+    return ()=>{cancelled=true;};
+  },[user?.uid,activeInstitution.id,accessEpoch]);
+  useEffect(()=>{
+    if(!user?.uid)return;
+    let cancelled=false;
+    accessRequest<{memberships:{institutionId:string;status:string}[]}>('memberships').then(({memberships})=>{
+      if(cancelled)return;
+      setUser(prev=>{
+        if(!prev || prev.uid!==user.uid)return prev;
+        const active=memberships.filter(m=>m.status==='active'&&!prev.institutionIds.includes(m.institutionId));
+        if(!active.length)return prev;
+        const linked={...prev.memberships};
+        for(const m of active) linked[m.institutionId]={institutionId:m.institutionId,userId:prev.uid,role:'Usuario general',status:'active'};
+        return {...prev,memberships:linked,institutionIds:[...prev.institutionIds,...active.map(m=>m.institutionId)]};
+      });
+    }).catch(()=>{});
+    return ()=>{cancelled=true;};
+  },[user?.uid,accessEpoch]);
 
   const activeOrgProfile = useMemo(() => {
     const inferred = inferOrgProfileFromInstitution(activeInstitution);
@@ -3723,6 +3756,22 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // RBAC Check (Base Role + AX-02 / Activity Policy aware)
   const isModuleAllowed = useCallback(
     (moduleId: string) => {
+      const accessKey=user?.uid+':'+activeInstitution.id;
+      if(user?.uid && activeInstitution.id) {
+        const state=accessState?.key===accessKey?accessState:null;
+        if(!state || state.error) {
+          if(moduleId==='dashboard') return true;
+          if(moduleId==='administracion_institucional' && ['Superadmin','Presidente','Administrador','Dueño de Gimnasio'].includes(effectiveRole)) return true;
+          if(moduleId==='superadmin' || moduleId.startsWith('superadmin_')) return effectiveRole==='Superadmin';
+          return false;
+        }
+        if(state.summary?.active) {
+          if(moduleId==='dashboard') return true;
+          if(moduleId==='administracion_institucional' && state.summary.canManage) return true;
+          if(moduleId==='superadmin' || moduleId.startsWith('superadmin_')) return effectiveRole==='Superadmin';
+          return state.summary.modules.includes(moduleId);
+        }
+      }
       if (
         moduleId !== 'superadmin' &&
         !moduleId.startsWith('superadmin_') &&
@@ -3762,6 +3811,9 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       userModuleOverrides,
       simulatedRole,
       activeMembership?.roleLabel,
+      activeInstitution.id,
+      user?.uid,
+      accessState,
     ]
   );
 

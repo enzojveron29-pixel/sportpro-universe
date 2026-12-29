@@ -6,6 +6,8 @@ import fs from 'fs';
 import os from 'os';
 import { createSupabaseStoreMiddleware, supabaseStoreEnabled } from './src/server/supabaseStore.ts';
 import { cloudDocumentsRouter } from './src/server/cloudDocuments.ts';
+import { institutionAccessRouter } from './src/server/institutionAccess.ts';
+import { physicalRecordsRouter } from './src/server/institutionRecords.ts';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -535,6 +537,12 @@ export async function createServer() {
     }
     globalJsonParser(req, res, next);
   });
+  app.use('/api/institution-access', institutionAccessRouter(resolveRegistrationActor, id => institutionsMap.has(id),
+    id => [...registrationsMap.values()].filter(r => r.institutionId === id && r.status === 'Aprobado')
+      .map(r => ({ email:r.email, role:r.role, ax02RoleCode:r.ax02RoleCode })),
+    id => { const inst=institutionsMap.get(id); return inst ? [inst.name,inst.rubro,inst.orgProfileTitle].filter(Boolean).join(' · ') : ''; },
+    () => [...institutionsMap.values()].map(({id,name})=>({id,name}))));
+  app.use('/api/institution-records', physicalRecordsRouter(resolveRegistrationActor, id => institutionsMap.has(id)));
   app.use('/api/cloud/documents', cloudDocumentsRouter(resolveRegistrationActor));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -13635,6 +13643,9 @@ export async function createServer() {
 
     const id = getSafeId(body.id || `inst_${code.toLowerCase().replace(/[^a-z0-9]/g, '_')}`);
     const existing = institutionsMap.get(id);
+    if(existing && req.body?.createOnly===true) {
+      res.status(409).json({error:'La institución ya está registrada. Recargá el directorio.'});return;
+    }
     const duplicateCode = Array.from(institutionsMap.values()).find(
       (i) => i.code.toUpperCase() === code && i.id !== id
     );

@@ -9,6 +9,27 @@ try {
   await sql`create table if not exists sportpro_app.snapshots (
     name text primary key, value jsonb not null, revision integer not null default 1
   )`;
+  await sql`create table if not exists sportpro_app.institution_access_versions (
+    institution_id text not null, revision integer not null, document jsonb not null,
+    actor text not null, reason text not null, created_at timestamptz not null default now(),
+    primary key (institution_id, revision)
+  )`;
+  await sql`alter table sportpro_app.institution_access_versions enable row level security`;
+  await sql`revoke all on sportpro_app.institution_access_versions from public`;
+  await sql`create table if not exists sportpro_app.institution_resource_versions (
+    institution_id text not null, feature text not null, resource_id text not null,
+    revision integer not null, data jsonb not null, scope jsonb not null, deleted boolean not null default false,
+    actor text not null, created_at timestamptz not null default now(),
+    primary key (institution_id, feature, resource_id, revision)
+  )`;
+  await sql`alter table sportpro_app.institution_resource_versions enable row level security`;
+  await sql`revoke all on sportpro_app.institution_resource_versions from public`;
+  await sql`create table if not exists sportpro_app.institution_access_events (
+    institution_id text not null, event_id text primary key, actor text not null,
+    feature text not null, action text not null, resource_hash text not null, created_at timestamptz not null default now()
+  )`;
+  await sql`alter table sportpro_app.institution_access_events enable row level security`;
+  await sql`revoke all on sportpro_app.institution_access_events from public`;
   await sql`create table if not exists sportpro_app.cloud_documents (
     owner_uid text not null, institution_id text not null, key text not null,
     revision text not null, value text not null, updated_at timestamptz not null default now(),

@@ -5,12 +5,13 @@ import { useSportPro } from '../../context/SportProContext';
 import { auth } from '../../lib/firebase';
 import { toLocalDateISO } from '../../lib/calendarUtils';
 import { alarmText, components, newId, type Pose } from '../../lib/physicalProGuides';
-import { ageAt, baseGuides, bodyIndicators, comparable, emptyBody, emptyProfile, interpret, positive, suspicious, savePhysical, subscribePhysical, subscribeRevisions, summarize, type BodyMeasures, type ConfigGuide, type PhysicalEvaluation, type PhysicalProfile, type Reference, type TestResult } from '../../lib/physicalProStore';
+import { ageAt, authorizePhysicalExport, baseGuides, bodyIndicators, comparable, emptyBody, emptyProfile, importPhysicalRecord, interpret, positive, previewPhysicalImport, suspicious, savePhysical, subscribePhysical, subscribeRevisions, summarize, type BodyMeasures, type ConfigGuide, type PhysicalEvaluation, type PhysicalProfile, type Reference, type TestResult } from '../../lib/physicalProStore';
 import { loadEvaluacionStore } from '../../lib/evaluacionFisicaProUtils';
 import { exportPhysicalReport, recommendations } from '../../lib/physicalProReport';
 import { TestDiagram } from './PhysicalTestDiagram';
 import { RecommendedExerciseVideos } from './RecommendedExerciseVideos';
 import { EvaluacionFisicaProModule } from './EvaluacionFisicaProModule';
+import { getAccessSummary, type AccessSummary } from '../../lib/institutionAccessClient';
 
 const input='w-full rounded-lg border border-slate-400/40 bg-transparent px-3 py-2 text-sm';
 const card='sp-card p-4 md:p-5 space-y-3';
@@ -60,7 +61,8 @@ function Field({label,value,onChange,type='text'}:{label:string;value:string;onC
  return <label className="block text-sm">{label}<input className={input} type={type} value={value} onChange={e=>onChange(e.target.value)} /></label>;
 }
 
-function HistoryPanel({evaluations,profiles,filter,setFilter,open,institution,revId,setRevId,revisions,compareId,setCompareId}:{
+function HistoryPanel({evaluations,profiles,filter,setFilter,open,institution,revId,setRevId,revisions,compareId,setCompareId,exportReport}:{
+ exportReport:(e:PhysicalEvaluation)=>void;
  evaluations:PhysicalEvaluation[];profiles:PhysicalProfile[];filter:string;setFilter:(s:string)=>void;
  open:(e:PhysicalEvaluation)=>void;institution:string;revId:string;setRevId:(s:string)=>void;
  revisions:PhysicalEvaluation[]|null;compareId:string;setCompareId:(s:string)=>void;
@@ -93,7 +95,7 @@ function HistoryPanel({evaluations,profiles,filter,setFilter,open,institution,re
    {list.map(e=><div key={e.id} className="border border-slate-400/25 rounded-lg p-3 flex flex-wrap gap-2 items-center">
      <div className="flex-1"><strong>{e.profile.name}</strong><p className="text-xs opacity-70">{e.date} · {summarize(e).status}</p></div>
      <button className={secondary} onClick={()=>open(e)}>Abrir</button>
-     <button className={secondary} onClick={()=>exportPhysicalReport(e,institution)}>PDF</button>
+     <button className={secondary} onClick={()=>exportReport(e)}>PDF</button>
      <button className={secondary} onClick={()=>{setRevId(revId===e.id?'':e.id);}}>Cambios</button>
      <button className={secondary} onClick={()=>{setCompareId(e.id);setTest('');}}>Comparar</button>
    </div>)}
@@ -194,13 +196,28 @@ function makeEvaluation(p:PhysicalProfile,guides:ConfigGuide[],evaluator:string)
 export function PhysicalProWorkspace() {
  const {activeInstitution,institutions,switchInstitution,user,effectiveRole,isModuleAllowed}=useSportPro();
  const [verified,setVerified]=useState<boolean|null>(null);
+ const [access,setAccess]=useState<{id:string;summary:AccessSummary}|null>(null);
+ const [accessError,setAccessError]=useState('');
  useEffect(()=>onAuthStateChanged(auth,u=>setVerified(!!u?.emailVerified)),[]);
+ useEffect(()=>{
+   if(!activeInstitution.id)return;
+   let cancelled=false;setAccessError('');
+   getAccessSummary(activeInstitution.id).then(summary=>{if(!cancelled)setAccess({id:activeInstitution.id,summary});})
+     .catch(e=>{if(!cancelled)setAccessError(e.message);});
+   return ()=>{cancelled=true;};
+ },[activeInstitution.id,user?.uid]);
  if (!activeInstitution.id) return <div className={card}>
    <h2 className="font-bold">Evaluación Física PRO</h2>
    <p>Seleccioná una institución para consultar sus evaluaciones.</p>
    {institutions.map(i=><button key={i.id} className={secondary} onClick={()=>switchInstitution(i.id)}>{i.name}</button>)}
    {!institutions.length && <p className="text-sm opacity-70">No hay instituciones disponibles en esta sesión. Revisá la institución asignada a tu cuenta.</p>}
  </div>;
+ if(accessError) return <div className={card}>{accessError}</div>;
+ if(access?.id!==activeInstitution.id) return <div className={card}>Cargando permisos…</div>;
+ if(access.summary.active) {
+   if(!access.summary.modules.includes('evaluaciones')) return <div className={card}>Tu rol no tiene acceso a Evaluación Física PRO en esta institución.</div>;
+   return <Workspace key={activeInstitution.id+':'+user?.uid} access={access.summary}/>;
+ }
  if (!roles.includes(effectiveRole) || !isModuleAllowed('evaluaciones')) return <div className={card}>
    <h2 className="font-bold">Evaluación Física PRO</h2><p>Tu rol activo no tiene acceso profesional a las evaluaciones de esta institución. Revisá el rol y los permisos del módulo.</p></div>;
  if (verified===null) return <div className={card}>Cargando sesión…</div>;
@@ -210,7 +227,7 @@ export function PhysicalProWorkspace() {
 function LegacyWorkspaceNotice() {
  return <div className="space-y-3"><p className="sp-card p-3 text-sm">Vista anterior de Evaluación Física PRO. Para acceder al nuevo historial protegido, se requiere una sesión verificada y las reglas de Firebase actualizadas.</p><EvaluacionFisicaProModule/></div>;
 }
-function Workspace() {
+function Workspace({access}:{access?:AccessSummary}) {
  const {activeInstitution,user,effectiveRole}=useSportPro(); const inst=activeInstitution.id;
  const [profiles,setProfiles]=useState<PhysicalProfile[]>([]);
  const [evaluations,setEvaluations]=useState<PhysicalEvaluation[]>([]);
@@ -271,7 +288,20 @@ function Workspace() {
    updateDraft({results:exists?draft.results.filter(r=>r.guide.id!==g.id):[...draft.results,{guide:{...g},value:'',notes:'',read:false,started:false,alarm:false}]});
  };
  const compare=evaluations.find(e=>e.id===compareId && e.profileId===draft?.profileId);
- if (rulesUnavailable) return <LegacyWorkspaceNotice/>;
+ const exportReport=async(e:PhysicalEvaluation)=>{
+   try {await authorizePhysicalExport(inst,e.id);exportPhysicalReport(e,activeInstitution.name);}
+   catch(err){setError((err as Error).message);}
+ };
+ const [importPreview,setImportPreview]=useState<Awaited<ReturnType<typeof previewPhysicalImport>>|null>(null);
+ const previewImport=async()=>{if(!access)return;setBusy(true);try{setImportPreview(await previewPhysicalImport(inst,access));setError('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
+ const runImport=async()=>{
+   if(!importPreview)return;setBusy(true);let saved=0,failed=0;
+   for(const group of importPreview) for(const item of group.data) {
+     try{await importPhysicalRecord(inst,group.name,item);saved++;}catch{failed++;}
+   }
+   setImportPreview(null);setBusy(false);setMessage('Importados: '+saved+'. Omitidos o rechazados: '+failed+'. Los datos anteriores se conservaron.');
+ };
+ if (rulesUnavailable && !access?.active) return <LegacyWorkspaceNotice/>;
  return <section className="space-y-4 p-3 md:p-6">
    <header className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-teal-900 text-white p-5 md:p-7">
      <div className="flex items-center gap-2 text-teal-300 text-xs font-semibold"><Activity size={18}/> SPORTPRO · RENDIMIENTO</div>
@@ -280,10 +310,17 @@ function Workspace() {
      {draft && <div className="mt-4"><div className="text-xs text-teal-200">Evaluación de {draft.profile.name} · {draft.results.filter(r=>r.started && !!positive(r.value) && !r.alarm).length}/{draft.results.length} pruebas registradas</div>
        <div className="h-2 bg-white/20 rounded-full mt-2"><div className="h-2 rounded-full bg-teal-400" style={{width:(100*draft.results.filter(r=>r.started && !!positive(r.value) && !r.alarm).length/Math.max(1,draft.results.length))+'%'}}/></div></div>}
    </header>
-   <nav className="flex flex-wrap gap-2" aria-label="Secciones de evaluación">{tabs.filter(([id])=>id!=='admin'||['Superadmin','Presidente','Administrador','Dueño de Gimnasio'].includes(effectiveRole)).map(([id,label,icon])=>
+   <nav className="flex flex-wrap gap-2" aria-label="Secciones de evaluación">{tabs.filter(([id])=>id!=='admin'||(access?.active?access.grants.some(g=>g.feature==='evaluaciones:protocolos'&&['create','edit'].includes(g.action)):['Superadmin','Presidente','Administrador','Dueño de Gimnasio'].includes(effectiveRole))).map(([id,label,icon])=>
      <button key={id} onClick={()=>{setTab(id);setGuideId('');setMessage('');setError('');}} className={tab===id?primary:secondary}><span className="inline-flex items-center gap-2">{icon}{label}</span></button>)}</nav>
    {error && <p role="alert" className="rounded-lg bg-red-500/15 p-3 text-sm text-red-500">{error}</p>}
    {message && <p role="status" className="text-sm text-teal-500">{message}</p>}
+   {access?.active&&access.canManage&&<details className={card}><summary className="cursor-pointer font-semibold">Migrar historial anterior</summary>
+     <p className="text-sm">La vista previa consulta Firebase con tu sesión. La importación conserva los registros anteriores y evita sobrescribir los nuevos.</p>
+     <button className={secondary} disabled={busy} onClick={()=>void previewImport()}>Preparar vista previa</button>
+     {importPreview&&<><p className="text-sm">{importPreview.map(g=>g.name+': '+g.data.length).join(' · ')}</p>
+       <button className={primary} disabled={busy} onClick={()=>void runImport()}>Confirmar importación</button>
+       <button className={secondary} onClick={()=>setImportPreview(null)}>Cancelar</button></>}
+   </details>}
    {!loaded && !error && <p className="text-sm opacity-70">Cargando evaluaciones…</p>}
    {tab==='perfil' && <div className="grid gap-4 lg:grid-cols-2">
      <div className={card}>
@@ -383,16 +420,16 @@ function Workspace() {
      <div className="flex flex-wrap gap-2">
        <button className={secondary} onClick={()=>setTab('pruebas')}>Editar pruebas</button>
        <button className={primary} disabled={busy} onClick={()=>void saveDraft()}>Guardar evaluación</button>
-       <button className={secondary} onClick={()=>exportPhysicalReport(draft,activeInstitution.name)}><Download size={15} className="inline"/> Generar informe PDF</button>
+       <button className={secondary} onClick={()=>void exportReport(draft)}><Download size={15} className="inline"/> Generar informe PDF</button>
      </div>
      <p className="text-xs opacity-70">Las conclusiones dependen de referencias documentadas aplicables. No es un diagnóstico ni certifica aptitud médica.</p>
    </div>}
    {draft && (tab==='medidas'||tab==='pruebas') && <div className="flex flex-wrap gap-2">
      <button className={secondary} onClick={()=>setTab('resultados')}>Ver resultados automáticos</button>
      <button className={secondary} disabled={busy} onClick={()=>void saveDraft()}>Guardar borrador</button></div>}
-   {tab==='historial' && <HistoryPanel evaluations={evaluations} profiles={profiles} filter={filter} setFilter={setFilter} open={open}
+   {tab==='historial' && <HistoryPanel evaluations={evaluations} profiles={profiles} filter={filter} setFilter={setFilter} open={open} exportReport={e=>void exportReport(e)}
      institution={activeInstitution.name} revId={revId} setRevId={setRevId} revisions={revisions} compareId={compareId} setCompareId={setCompareId}/>}
-   {tab==='historial' && <LegacyHistory institutionId={inst}/>}
+   {tab==='historial' && !access?.active && <LegacyHistory institutionId={inst}/>}
    {tab==='admin' && <GuideAdmin guides={guides} save={g=>persist('physical_pro_protocols',g)} busy={busy}/>}
  </section>;
 }

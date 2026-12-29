@@ -51,8 +51,9 @@ import { GroupEconomicaViews } from './admin/GroupEconomicaViews';
 import { GroupOperacionesViews } from './admin/GroupOperacionesViews';
 import { GroupRelacionesYControlViews } from './admin/GroupRelacionesYControlViews';
 import { AdminAdvancedSuiteViews } from './admin/AdminAdvancedSuiteViews';
+import { InstitutionAccessPanel } from './InstitutionAccessPanel';
 
-type ShellSectionMode = 'dashboard' | 'modules' | 'tools';
+type ShellSectionMode = 'dashboard' | 'modules' | 'tools' | 'access';
 
 export const InstitutionalAdminModule: React.FC<{
   initialModuleKey?: AdminModuleKey;
@@ -543,6 +544,9 @@ export const InstitutionalAdminModule: React.FC<{
               <Sparkles className="w-3.5 h-3.5" />
               <span>9 Herramientas Pro ({decisions.length} pend.)</span>
             </button>
+            <button type="button" onClick={()=>setSectionMode('access')} className={sectionMode==='access'?btnPrimaryCls:btnSecondaryCls}>
+              Institución y permisos
+            </button>
           </div>
 
           {sectionMode !== 'dashboard' && (
@@ -646,6 +650,7 @@ export const InstitutionalAdminModule: React.FC<{
       {sectionMode === 'dashboard' && <AdminDashboardView {...sharedProps} />}
       {sectionMode === 'modules' && renderActiveModule()}
       {sectionMode === 'tools' && <AdminAdvancedSuiteViews {...sharedProps} toolKey={activeToolKey} />}
+      {sectionMode === 'access' && <InstitutionAccessPanel key={instId} />}
     </div>
   );
 };
