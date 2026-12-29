@@ -1561,7 +1561,7 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                             <Dumbbell className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             Planes de entrenamiento
                           </h4>
-                          <RecommendedExerciseVideos categories={([{
+                          <RecommendedExerciseVideos categories={[({
                             'Resistencia Aeróbica':'Cardiovascular', Velocidad:'Cardiovascular', Fuerza:'Fuerza',
                             Potencia:'Fuerza', Agilidad:'Movilidad', Movilidad:'Movilidad',
                             Equilibrio:'Movilidad', Coordinación:'Movilidad', 'Tests por Deporte':'Resistencia muscular'
