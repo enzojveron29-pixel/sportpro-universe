@@ -9,6 +9,8 @@ import { ageAt, baseGuides, bodyIndicators, comparable, emptyBody, emptyProfile,
 import { loadEvaluacionStore } from '../../lib/evaluacionFisicaProUtils';
 import { exportPhysicalReport, recommendations } from '../../lib/physicalProReport';
 import { TestDiagram } from './PhysicalTestDiagram';
+import { RecommendedExerciseVideos } from './RecommendedExerciseVideos';
+import { EvaluacionFisicaProModule } from './EvaluacionFisicaProModule';
 
 const input='w-full rounded-lg border border-slate-400/40 bg-transparent px-3 py-2 text-sm';
 const card='sp-card p-4 md:p-5 space-y-3';
@@ -193,9 +195,13 @@ export function PhysicalProWorkspace() {
  const {activeInstitution,user,effectiveRole}=useSportPro();
  const [verified,setVerified]=useState(false);
  useEffect(()=>onAuthStateChanged(auth,u=>setVerified(!!u?.emailVerified)),[]);
- if (!roles.includes(effectiveRole) || !verified || !activeInstitution.id) return <div className={card}>
+ if (roles.includes(effectiveRole) && activeInstitution.id && !verified) return <LegacyWorkspaceNotice/>;
+ if (!roles.includes(effectiveRole) || !activeInstitution.id) return <div className={card}>
    <h2 className="font-bold">Evaluación Física PRO</h2><p>Se requiere una sesión verificada con permiso profesional para acceder a estos datos.</p></div>;
  return <Workspace key={activeInstitution.id+':'+user?.uid}/>;
+}
+function LegacyWorkspaceNotice() {
+ return <div className="space-y-3"><p className="sp-card p-3 text-sm">Vista anterior de Evaluación Física PRO. Para acceder al nuevo historial protegido, se requiere una sesión verificada y las reglas de Firebase actualizadas.</p><EvaluacionFisicaProModule/></div>;
 }
 function Workspace() {
  const {activeInstitution,user,effectiveRole}=useSportPro(); const inst=activeInstitution.id;
@@ -204,6 +210,7 @@ function Workspace() {
  const [configs,setConfigs]=useState<ConfigGuide[]>([]);
  const [loaded,setLoaded]=useState(false);
  const [error,setError]=useState('');
+ const [rulesUnavailable,setRulesUnavailable]=useState(false);
  const [message,setMessage]=useState('');
  const [busy,setBusy]=useState(false);
  const [tab,setTab]=useState<Tab>('perfil');
@@ -216,7 +223,7 @@ function Workspace() {
  const [revisions,setRevisions]=useState<PhysicalEvaluation[]|null>(null);
  const [revId,setRevId]=useState('');
  useEffect(()=>{
-   const fail=(e:Error)=>setError('No se pudieron cargar los datos: '+e.message);
+   const fail=(e:Error)=>{if(/permission|insufficient permissions/i.test(e.message)) setRulesUnavailable(true);else setError('No se pudieron cargar los datos: '+e.message);};
    const a=subscribePhysical<PhysicalProfile>(inst,'physical_pro_profiles',setProfiles,fail);
    const b=subscribePhysical<PhysicalEvaluation>(inst,'physical_pro_evaluations',v=>{setEvaluations(v);setLoaded(true);},fail);
    const c=subscribePhysical<ConfigGuide>(inst,'physical_pro_protocols',setConfigs,fail);
@@ -257,6 +264,7 @@ function Workspace() {
    updateDraft({results:exists?draft.results.filter(r=>r.guide.id!==g.id):[...draft.results,{guide:{...g},value:'',notes:'',read:false,started:false,alarm:false}]});
  };
  const compare=evaluations.find(e=>e.id===compareId && e.profileId===draft?.profileId);
+ if (rulesUnavailable) return <LegacyWorkspaceNotice/>;
  return <section className="space-y-4 p-3 md:p-6">
    <header className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-teal-900 text-white p-5 md:p-7">
      <div className="flex items-center gap-2 text-teal-300 text-xs font-semibold"><Activity size={18}/> SPORTPRO · RENDIMIENTO</div>
@@ -363,6 +371,7 @@ function Workspace() {
        {!draft.results.some(r=>r.guide.component===c) && <p className="text-sm opacity-60">No evaluada</p>}
      </div>)}
      <h3 className="font-semibold">Recomendaciones</h3><ul className="list-disc pl-5 text-sm">{recommendations(draft).map((r,i)=><li key={i}>{r}</li>)}</ul>
+     <RecommendedExerciseVideos categories={draft.results.map(r=>r.guide.component)} alarm={summary.status==='Requiere atención'}/>
      <TextField label="Observaciones profesionales" value={draft.notes} onChange={v=>updateDraft({notes:v})}/>
      <div className="flex flex-wrap gap-2">
        <button className={secondary} onClick={()=>setTab('pruebas')}>Editar pruebas</button>

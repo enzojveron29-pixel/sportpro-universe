@@ -51,6 +51,8 @@ import {
   YAxis,
 } from 'recharts';
 import { useSportPro } from '../../context/SportProContext';
+import { RecommendedExerciseVideos } from './RecommendedExerciseVideos';
+import type { Component } from '../../lib/physicalProGuides';
 import { toLocalDateISO } from '../../lib/calendarUtils';
 import { HelpInfoButton } from '../help/HelpInfoButton';
 import { CrudBulkActionsBar, CrudConfirmModal } from '../shared/CrudBulkActionsBar';
@@ -1557,8 +1559,13 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                         <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                           <h4 className="text-xs font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-200">
                             <Dumbbell className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            Entrenamientos Recomendados
+                            Planes de entrenamiento
                           </h4>
+                          <RecommendedExerciseVideos categories={([{
+                            'Resistencia Aeróbica':'Cardiovascular', Velocidad:'Cardiovascular', Fuerza:'Fuerza',
+                            Potencia:'Fuerza', Agilidad:'Movilidad', Movilidad:'Movilidad',
+                            Equilibrio:'Movilidad', Coordinación:'Movilidad', 'Tests por Deporte':'Resistencia muscular'
+                          } as Record<string,Component>)[selectedTest.capacityCategory]]}/>
                           <div className="space-y-2">
                             {selectedTest.recommendedWorkouts.map((w) => (
                               <button
