@@ -1386,12 +1386,31 @@ function buildAllModuleFunctions(): NormalizedModuleFunction[] {
     },
   ];
 
+  // Dedicated screens have real operations even when they are not part of an
+  // AX stage. Register them so search, navigation and the catalog agree.
+  const toolOperations: Array<[string,string,string,string,string]> = [
+    ['CAL-01','calidad_registros','Inspeccionar registros','Detectar campos incompletos, fechas inválidas y posibles duplicados en los módulos habilitados.','Calidad de datos'],
+    ['CAL-02','calidad_registros','Exportar hallazgos','Descargar el listado filtrado de problemas de calidad en CSV.','Calidad de datos'],
+    ['CON-01','planes_contingencia','Crear y editar planes','Definir responsables operativos, fecha y pasos para una contingencia.','Contingencias'],
+    ['CON-02','planes_contingencia','Seguimiento de pasos','Marcar los pasos realizados y consultar el avance del plan.','Contingencias'],
+    ['AFO-01','simulador_aforo','Calcular escenarios','Comparar capacidad, asistentes, ingresos y costos de un evento.','Aforo y presupuesto'],
+    ['AFO-02','simulador_aforo','Gestionar escenarios','Guardar, abrir y archivar escenarios de aforo.','Aforo y presupuesto'],
+    ['SIN-01','monitor_sincronizacion','Consultar conexión y sesión','Ver el estado de la red y la verificación de la sesión.','Sincronización'],
+    ['SIN-02','monitor_sincronizacion','Reintentar envíos pendientes','Consultar la cola propia de la institución y reintentar los envíos disponibles.','Sincronización'],
+  ];
+  const normalizedTools: NormalizedModuleFunction[] = toolOperations.map(([code,module,title,description,categoryTitle]) => ({
+    id:'EXT-'+code, code, kind:'universal_gestion', stageCode:'HERRAMIENTAS',
+    stageLabel:'Herramientas operativas', categoryTitle, title, description,
+    hostModuleId:module, rawHostModuleId:module, allowedRoles:rolesOf(module),
+    privacyTier:'operativo', requiresMinorConsent:false, requiresClinicalRestriction:false,
+    requiresLeadershipApproval:false, primarySectors:ATHLONIX_SECTORS.map(s=>s.id),
+  }));
   const scopedExtendedFunctions = extendedFunctions.map((fn) => ({
     ...fn,
     allowedRoles: moduleMap.get(fn.hostModuleId)?.allowedRoles ?? fn.allowedRoles,
   }));
 
-  return [...normalizedStages, ...normalizedGestiones, ...scopedExtendedFunctions, ...buildExtendedAreasAndCoverageFunctions()];
+  return [...normalizedStages, ...normalizedGestiones, ...scopedExtendedFunctions, ...normalizedTools, ...buildExtendedAreasAndCoverageFunctions()];
 }
 
 export const ALL_PLATFORM_FUNCTIONS: NormalizedModuleFunction[] = buildAllModuleFunctions();
