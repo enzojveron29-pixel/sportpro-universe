@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { createSupabaseStoreMiddleware, supabaseStoreEnabled } from './src/server/supabaseStore.ts';
+import { readReceiptParts, saveReceiptPart, RECEIPT_PART_BYTES } from './src/server/registrationReceipts.ts';
 import { cloudDocumentsRouter } from './src/server/cloudDocuments.ts';
 import { institutionAccessRouter } from './src/server/institutionAccess.ts';
 import { physicalRecordsRouter } from './src/server/institutionRecords.ts';
@@ -12264,6 +12265,7 @@ export async function createServer() {
   const SUPERADMIN_SESSION_SECRET = (() => {
     const fromEnv = process.env.SESSION_SECRET?.trim();
     if (fromEnv) return fromEnv;
+    if (process.env.VERCEL) throw new Error('Falta SESSION_SECRET en Vercel.');
     try {
       fs.mkdirSync(REGISTRATION_DATA_DIR, { recursive: true });
       if (fs.existsSync(SESSION_SECRET_FILE)) {
@@ -12800,6 +12802,7 @@ export async function createServer() {
     fullName: string;
     dni: string;
     email: string;
+    firebaseUid?: string;
     phone: string;
     role: SportProRole;
     roleLabel?: string;
@@ -12831,7 +12834,8 @@ export async function createServer() {
     receiptMimeType: string;
     receiptSizeBytes: number;
     receiptKind: 'image' | 'pdf' | 'word' | 'document';
-    status: 'Pendiente' | 'Aprobado' | 'Rechazado';
+    status: 'Pendiente' | 'En revisión' | 'Requiere corrección' | 'Aprobado' | 'Rechazado';
+    reviewHistory?: Array<{ status: string; actor: string; at: string; note?: string }>;
     rejectionReason?: string;
     reviewedBy?: string;
     approvedAtISO: string | null;
@@ -13097,6 +13101,7 @@ export async function createServer() {
       fullName: rec.fullName,
       dni: rec.dni,
       email: rec.email,
+      firebaseUid: rec.firebaseUid,
       phone: rec.phone,
       role: rec.role,
       roleLabel: rec.roleLabel,
@@ -13129,6 +13134,7 @@ export async function createServer() {
       status: rec.status,
       rejectionReason: rec.rejectionReason,
       reviewedBy: rec.reviewedBy,
+      reviewHistory: rec.reviewHistory,
       approvedAtISO: rec.approvedAtISO,
       membershipExpiresAtISO: rec.membershipExpiresAtISO,
       createdAtISO: rec.createdAtISO,
@@ -13311,7 +13317,7 @@ export async function createServer() {
     const fbUser = await verifyFirebaseIdToken(token);
     if (fbUser && fbUser.emailVerified) {
       const matchedRec = Array.from(registrationsMap.values()).find(
-        (r) => r.email.toLowerCase() === fbUser.email && r.status === 'Aprobado'
+        (r) => r.email.toLowerCase() === fbUser.email && (!r.firebaseUid || r.firebaseUid === fbUser.uid) && r.status === 'Aprobado'
       );
       const isSuperEmail = SUPERADMIN_EMAILS.has(fbUser.email);
       const isStaff =
@@ -13826,7 +13832,7 @@ export async function createServer() {
   app.post(
     '/api/registrations/receipt',
     express.raw({ type: '*/*', limit: '16mb' }),
-    (req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
         const instId = getSafeId(
           String(req.headers['x-institution-id'] || req.query.institutionId || 'pending_inst')
@@ -13868,6 +13874,32 @@ export async function createServer() {
           return;
         }
 
+        if (supabaseStoreEnabled) {
+          const id = String(req.headers['x-upload-id'] || crypto.randomUUID());
+          const chunked = Boolean(req.headers['x-upload-id']);
+          const total = chunked ? Number(req.headers['x-file-size']) : buffer.length;
+          const count = Math.ceil(total / RECEIPT_PART_BYTES);
+          const first = chunked ? Number(req.headers['x-part-index']) : 0;
+          if (chunked && Number(req.headers['x-part-count']) !== count) {
+            res.status(400).json({ error: 'Cantidad de partes inválida.' }); return;
+          }
+          let complete = false;
+          if (chunked) {
+            complete = await saveReceiptPart({ id, part: first, count, institution: instId,
+              name: decodedName, mime: resolvedMime, total, data: buffer }) === 'complete';
+          } else {
+            for (let part = 0; part < count; part++) {
+              complete = await saveReceiptPart({ id, part, count, institution: instId, name: decodedName,
+                mime: resolvedMime, total, data: buffer.subarray(part * RECEIPT_PART_BYTES, (part + 1) * RECEIPT_PART_BYTES) }) === 'complete';
+            }
+          }
+          if (!complete) { res.json({ partial: true }); return; }
+          const storedName = `${id}${ext || allowedExts[0]}`;
+          const url = `/api/registrations/receipts/${encodeURIComponent(instId)}/${encodeURIComponent(storedName)}`;
+          res.json({ url, storedName, name: decodedName, mimeType: resolvedMime, sizeBytes: total,
+            kind: getReceiptKindFromMeta(resolvedMime, decodedName) });
+          return;
+        }
         const instDir = path.resolve(RECEIPT_UPLOADS_DIR, instId);
         if (!instDir.startsWith(RECEIPT_UPLOADS_DIR + path.sep)) {
           res.status(400).json({ error: 'Institución inválida.' });
@@ -13918,7 +13950,7 @@ export async function createServer() {
 
     const canAccess =
       actor.isSuperadmin ||
-      (actor.isStaff && (!actor.institutionId || actor.institutionId === instId || matchedReg?.institutionId === actor.institutionId)) ||
+      (actor.isStaff && Boolean(actor.institutionId) && matchedReg?.institutionId === actor.institutionId) ||
       (actor.registrationId && matchedReg?.id === actor.registrationId);
 
     if (!canAccess) {
@@ -13926,9 +13958,10 @@ export async function createServer() {
       return;
     }
 
+    const cloudReceipt = supabaseStoreEnabled ? await readReceiptParts(instId, safeFile) : null;
     const instDir = path.resolve(RECEIPT_UPLOADS_DIR, instId);
     const targetPath = path.resolve(instDir, safeFile);
-    if (!targetPath.startsWith(instDir + path.sep) || !fs.existsSync(targetPath)) {
+    if (!cloudReceipt && (!targetPath.startsWith(instDir + path.sep) || !fs.existsSync(targetPath))) {
       res.status(404).json({ error: 'Comprobante no encontrado.' });
       return;
     }
@@ -13944,11 +13977,17 @@ export async function createServer() {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Content-Disposition', `${disposition}; filename="${safeDownloadName}"`);
+    if (cloudReceipt) { res.send(cloudReceipt); return; }
     fs.createReadStream(targetPath).pipe(res);
   });
 
-  app.post('/api/auth/register-pending', (req: Request, res: Response) => {
+  app.post('/api/auth/register-pending', async (req: Request, res: Response) => {
     try {
+      const authHeader = String(req.headers.authorization || '');
+      const identity = authHeader.startsWith('Bearer ') ? await verifyFirebaseIdToken(authHeader.slice(7).trim()) : null;
+      if (!identity?.uid || !identity.email) {
+        res.status(401).json({ error: 'No se pudo verificar la identidad de registro. Volvé a intentar.' }); return;
+      }
       const body = (req.body || {}) as {
         fullName?: string;
         dni?: string;
@@ -13990,6 +14029,9 @@ export async function createServer() {
       const fullName = String(body.fullName || '').trim().slice(0, 140);
       const dni = String(body.dni || '').trim().slice(0, 32);
       const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
+      if (identity.email !== email) {
+        res.status(403).json({ error: 'El correo no coincide con la identidad verificada.' }); return;
+      }
       const phone = String(body.phone || '').trim().slice(0, 40);
       const password = String(body.password || '');
       const requestedRole = String(body.role || 'Atleta/Deportista').trim() as SportProRole;
@@ -14083,7 +14125,8 @@ export async function createServer() {
       const receiptFile = path.basename(decodeURIComponent(urlMatch[2]));
       const receiptInstDir = path.resolve(RECEIPT_UPLOADS_DIR, receiptInstId);
       const receiptDiskPath = path.resolve(receiptInstDir, receiptFile);
-      if (!receiptDiskPath.startsWith(receiptInstDir + path.sep) || !fs.existsSync(receiptDiskPath)) {
+      const cloudReceipt = supabaseStoreEnabled ? await readReceiptParts(receiptInstId, receiptFile) : null;
+      if (!cloudReceipt && (!receiptDiskPath.startsWith(receiptInstDir + path.sep) || !fs.existsSync(receiptDiskPath))) {
         res.status(400).json({ error: 'El comprobante adjunto no fue encontrado en el servidor. Volvé a subirlo.' });
         return;
       }
@@ -14170,7 +14213,15 @@ export async function createServer() {
           r.status !== 'Rechazado' &&
           (r.email.toLowerCase() === email || r.dni.toLowerCase() === dni.toLowerCase())
       );
-      if (duplicate) {
+      const correction = duplicate?.status === 'Requiere corrección' && duplicate.email.toLowerCase() === email &&
+        duplicate.dni.toLowerCase() === dni.toLowerCase() && duplicate.institutionId === resolvedInstId &&
+        verifyScryptPassword(password, duplicate.passwordHash) ? duplicate : undefined;
+      if (duplicate && !correction) {
+        if (duplicate.email.toLowerCase() === email && duplicate.dni.toLowerCase() === dni.toLowerCase() &&
+          duplicate.institutionId === resolvedInstId && ['Pendiente', 'En revisión'].includes(duplicate.status) &&
+          verifyScryptPassword(password, duplicate.passwordHash)) {
+          res.json({ pendingApproval: true, registration: sanitizeRegistrationPublic(duplicate) }); return;
+        }
         res.status(409).json({
           error:
             duplicate.status === 'Pendiente'
@@ -14188,8 +14239,8 @@ export async function createServer() {
       }
 
       const record: ServerRegistrationRecord = {
-        id: `reg_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`,
-        officialId,
+        id: correction?.id || `reg_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`,
+        officialId: correction?.officialId || officialId,
         institutionId: resolvedInstId,
         institutionName: resolvedInstName,
         joinCode: resolvedJoinCode,
@@ -14198,6 +14249,7 @@ export async function createServer() {
         fullName,
         dni,
         email,
+        firebaseUid: identity.uid,
         phone,
         role: requestedRole,
         roleLabel,
@@ -14230,20 +14282,15 @@ export async function createServer() {
         receiptSizeBytes,
         receiptKind: getReceiptKindFromMeta(receiptMimeType, receiptName),
         status: 'Pendiente',
+        reviewHistory: correction ? [...(correction.reviewHistory || []), { status: 'Corrección enviada', actor: email, at: nowISO }] : undefined,
         approvedAtISO: null,
         membershipExpiresAtISO: null,
-        createdAtISO: nowISO,
+        createdAtISO: correction?.createdAtISO || nowISO,
         updatedAtISO: nowISO,
       };
 
       registrationsMap.set(record.id, record);
       persistRegistrationsStore();
-
-      broadcastToAllClients({
-        type: 'registration:created',
-        institutionId: record.institutionId,
-        registration: sanitizeRegistrationPublic(record),
-      });
 
       res.status(201).json({
         pendingApproval: true,
@@ -14262,7 +14309,7 @@ export async function createServer() {
       return;
     }
 
-    const matched = Array.from(registrationsMap.values()).find(
+    const matched = Array.from(registrationsMap.values()).sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO)).find(
       (r) =>
         r.email.toLowerCase() === identifier ||
         r.dni.toLowerCase() === identifier ||
@@ -14279,11 +14326,13 @@ export async function createServer() {
       return;
     }
 
-    if (matched.status === 'Pendiente') {
+    if (matched.status !== 'Aprobado' && matched.status !== 'Rechazado') {
       res.status(403).json({
         code: 'PENDING_APPROVAL',
         error:
-          'Tu cuenta y comprobante están pendientes de aprobación por un administrador. No podés ingresar hasta ser aprobado.',
+          matched.status === 'Requiere corrección'
+            ? `Tu solicitud requiere corrección. Volvé a registrarte con el mismo correo y contraseña. ${matched.reviewHistory?.at(-1)?.note || ''}`
+            : 'Tu cuenta y comprobante están pendientes de aprobación por un administrador. No podés ingresar hasta ser aprobado.',
         registration: sanitizeRegistrationPublic(matched),
       });
       return;
@@ -14326,33 +14375,25 @@ export async function createServer() {
   app.post('/api/auth/check-approval', async (req: Request, res: Response) => {
     const authHeader = String(req.headers.authorization || '');
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    let email = String(req.body?.email || '').trim().toLowerCase();
-
-    if (token && !token.startsWith('sp_sa.') && !token.startsWith('sp_usr.')) {
-      const fbUser = await verifyFirebaseIdToken(token);
-      if (fbUser?.email) {
-        email = fbUser.email;
-      }
+    const fbUser = token ? await verifyFirebaseIdToken(token) : null;
+    if (!fbUser?.email || !fbUser.emailVerified) {
+      res.status(401).json({ code: 'EMAIL_VERIFICATION_REQUIRED', error: 'Verificá tu correo electrónico antes de ingresar.' }); return;
     }
-
-    if (!email) {
-      res.json({ status: 'NONE' });
-      return;
-    }
-
-    const matched = Array.from(registrationsMap.values()).find(
-      (r) => r.email.toLowerCase() === email
+    const matched = Array.from(registrationsMap.values()).sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO)).find(
+      (r) => r.email.toLowerCase() === fbUser.email && (!r.firebaseUid || r.firebaseUid === fbUser.uid)
     );
     if (!matched) {
-      res.json({ status: 'NONE' });
+      res.status(403).json({ status: 'NONE', error: 'No hay una solicitud aprobada para esta cuenta.' });
       return;
     }
 
-    if (matched.status === 'Pendiente') {
+    if (matched.status !== 'Aprobado' && matched.status !== 'Rechazado') {
       res.status(403).json({
         code: 'PENDING_APPROVAL',
         status: 'Pendiente',
-        error: 'Tu cuenta y comprobante están pendientes de aprobación por un administrador.',
+        error: matched.status === 'Requiere corrección'
+          ? `Tu solicitud requiere corrección. Volvé a registrarte con el mismo correo y contraseña. ${matched.reviewHistory?.at(-1)?.note || ''}`
+          : 'Tu cuenta y comprobante están pendientes de aprobación por un administrador.',
         registration: sanitizeRegistrationPublic(matched),
       });
       return;
@@ -14455,8 +14496,9 @@ export async function createServer() {
   });
 
   app.get('/api/registrations', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
     const actor = await resolveRegistrationActor(req);
-    if (!actor || !actor.isStaff) {
+    if (!actor || !actor.isStaff || (!actor.isSuperadmin && !actor.institutionId)) {
       res.status(403).json({ error: 'Acceso restringido a administradores o staff autorizado.' });
       return;
     }
@@ -14464,13 +14506,13 @@ export async function createServer() {
     const instFilter = req.query.institutionId ? getSafeId(String(req.query.institutionId)) : '';
     const list = Array.from(registrationsMap.values())
       .filter((r) => {
-        if (actor.isSuperadmin) {
+    if (actor.isSuperadmin) {
           return !instFilter || r.institutionId === instFilter;
         }
         if (actor.institutionId) {
           return r.institutionId === actor.institutionId;
         }
-        return !instFilter || r.institutionId === instFilter;
+        return false;
       })
       .sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO))
       .map(sanitizeRegistrationPublic);
@@ -14480,7 +14522,7 @@ export async function createServer() {
 
   app.post('/api/registrations/:id/review', async (req: Request, res: Response) => {
     const actor = await resolveRegistrationActor(req);
-    if (!actor || !actor.isStaff) {
+    if (!actor || !actor.isStaff || (!actor.isSuperadmin && !actor.institutionId)) {
       res.status(403).json({ error: 'Solo un administrador o staff autorizado puede aprobar o rechazar solicitudes.' });
       return;
     }
@@ -14492,21 +14534,30 @@ export async function createServer() {
       return;
     }
 
-    if (!actor.isSuperadmin && actor.institutionId && actor.institutionId !== rec.institutionId) {
+    if ((!actor.isSuperadmin && actor.institutionId !== rec.institutionId) || actor.email.toLowerCase() === rec.email.toLowerCase()) {
       res.status(403).json({ error: 'No tenés permisos para aprobar solicitudes de otra institución.' });
       return;
     }
 
-    const decision = req.body?.decision === 'Aprobado' ? 'Aprobado' : req.body?.decision === 'Rechazado' ? 'Rechazado' : null;
+    const decision = (['Aprobado', 'Rechazado', 'En revisión', 'Requiere corrección'] as const)
+      .find((value) => value === req.body?.decision);
     if (!decision) {
       res.status(400).json({ error: 'Decisión inválida. Indicá Aprobado o Rechazado.' });
       return;
+    }
+    if (rec.status === 'Aprobado' || rec.status === 'Rechazado') {
+      res.status(409).json({ error: 'La solicitud ya tiene una decisión final.' }); return;
+    }
+    const note = String(req.body?.note || req.body?.rejectionReason || '').trim().slice(0, 500);
+    if ((decision === 'Rechazado' || decision === 'Requiere corrección') && !note) {
+      res.status(400).json({ error: 'Indicá el motivo de la decisión.' }); return;
     }
 
     const nowISO = new Date().toISOString();
     rec.status = decision;
     rec.reviewedBy = actor.email || actor.uid;
     rec.updatedAtISO = nowISO;
+    rec.reviewHistory = [...(rec.reviewHistory || []), { status: decision, actor: actor.email || actor.uid, at: nowISO, ...(note ? { note } : {}) }];
 
     let createdInstitutionPublic: ReturnType<typeof buildSafeInstitutionPublic> | null = null;
 
@@ -14555,11 +14606,10 @@ export async function createServer() {
         persistInstitutionsStore();
         createdInstitutionPublic = buildSafeInstitutionPublic(newInstRecord);
       }
-    } else {
+    } else if (decision === 'Rechazado') {
       rec.approvedAtISO = null;
       rec.membershipExpiresAtISO = null;
-      const reason = typeof req.body?.rejectionReason === 'string' ? req.body.rejectionReason.trim().slice(0, 240) : '';
-      rec.rejectionReason = reason || undefined;
+      rec.rejectionReason = note;
     }
 
     registrationsMap.set(rec.id, rec);
@@ -14572,12 +14622,6 @@ export async function createServer() {
         institution: createdInstitutionPublic,
       });
     }
-    broadcastToAllClients({
-      type: 'registration:reviewed',
-      institutionId: rec.institutionId,
-      registration: sanitized,
-    });
-
     res.json({ registration: sanitized, ...(createdInstitutionPublic ? { institution: createdInstitutionPublic } : {}) });
   });
 

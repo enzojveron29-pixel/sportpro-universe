@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -58,6 +58,7 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
   } = useSportPro();
 
   const isDark = theme === 'dark';
+  const canReviewRegistrations = isActivityRegistrationApprover(effectiveRole, simulatedRole ? undefined : activeMembership?.ax02RoleCode);
   const isStaff =
     isActivityRegistrationApprover(
       effectiveRole,
@@ -71,6 +72,7 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
   );
 
   const [serverRegs, setServerRegs] = useState<ServerRegistrationItem[]>([]);
+  const registrationLoadRef = useRef(0);
   const [previewTarget, setPreviewTarget] = useState<ReceiptPreviewTarget | null>(null);
   const [tab, setTab] = useState<'pendientes' | 'todas' | 'invitaciones'>('pendientes');
   const [search, setSearch] = useState('');
@@ -79,14 +81,20 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const loadServerRegs = useCallback(async () => {
-    if (!open || !isStaff) return;
-    const list = await fetchServerRegistrations(
-      effectiveRole === 'Superadmin' ? undefined : activeInstitution.id
-    );
-    setServerRegs(list);
-  }, [open, isStaff, effectiveRole, activeInstitution.id]);
+    const request = ++registrationLoadRef.current;
+    if (!open || !canReviewRegistrations) { setServerRegs([]); return; }
+    try {
+      const list = await fetchServerRegistrations(effectiveRole === 'Superadmin' ? undefined : activeInstitution.id);
+      if (request !== registrationLoadRef.current) return;
+      setServerRegs(list);
+    } catch (error) {
+      if (request !== registrationLoadRef.current) return;
+      setFeedback(error instanceof Error ? error.message : 'No se pudieron sincronizar las solicitudes.');
+    }
+  }, [open, canReviewRegistrations, effectiveRole, activeInstitution.id]);
 
   useEffect(() => {
+    setServerRegs([]);
     void loadServerRegs();
   }, [loadServerRegs]);
 
@@ -107,7 +115,7 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
   }, [open, onClose, previewTarget]);
 
   const pendingServerRegs = useMemo(
-    () => serverRegs.filter((r) => r.status === 'Pendiente'),
+    () => serverRegs.filter((r) => ['Pendiente', 'En revisión', 'Requiere corrección'].includes(r.status)),
     [serverRegs]
   );
 
@@ -164,12 +172,15 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
 
   const handleReviewServerReg = async (
     reg: ServerRegistrationItem,
-    decision: 'Aprobado' | 'Rechazado'
+    decision: 'Aprobado' | 'Rechazado' | 'En revisión' | 'Requiere corrección'
   ) => {
     if (busyId) return;
     setBusyId(reg.id);
     try {
-      const updated = await reviewServerRegistration(reg.id, decision);
+      const note = decision === 'Rechazado' || decision === 'Requiere corrección'
+        ? window.prompt('Indicá el motivo para el solicitante:')?.trim() : undefined;
+      if ((decision === 'Rechazado' || decision === 'Requiere corrección') && !note) return;
+      const updated = await reviewServerRegistration(reg.id, decision, note);
       setServerRegs((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       await refreshPendingRegistrationsCount();
       if (decision === 'Aprobado') {
@@ -188,14 +199,14 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
         setFeedback(
           `${updated.fullName} aprobado. Membresía ${updated.membershipPlanName} (${updated.membershipDurationLabel}) ya está corriendo.`
         );
-      } else {
+      } else if (decision === 'Rechazado') {
         logAudit(
           'Rechazo de Registro',
           'aprobacion_usuarios',
           `Solicitud de ${updated.fullName} rechazada.`
         );
         setFeedback(`Solicitud de ${updated.fullName} marcada como rechazada.`);
-      }
+      } else setFeedback(`Solicitud marcada: ${decision}.`);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'No se pudo procesar la solicitud.');
     } finally {
@@ -493,8 +504,10 @@ export const QuickUserApprovalsModal: React.FC<QuickUserApprovalsModalProps> = (
                         </button>
                       </div>
 
-                      {reg.status === 'Pendiente' && isStaff && (
-                        <div className="flex items-center justify-end gap-2 pt-1">
+                      {['Pendiente', 'En revisión', 'Requiere corrección'].includes(reg.status) && canReviewRegistrations && (
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                          <button type="button" disabled={isBusy} onClick={() => void handleReviewServerReg(reg, 'En revisión')} className="px-3 py-1.5 rounded-lg bg-slate-500/15 font-semibold">En revisión</button>
+                          <button type="button" disabled={isBusy} onClick={() => void handleReviewServerReg(reg, 'Requiere corrección')} className="px-3 py-1.5 rounded-lg bg-amber-500/15 font-semibold">Pedir corrección</button>
                           <button
                             type="button"
                             disabled={isBusy}

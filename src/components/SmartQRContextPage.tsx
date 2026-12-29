@@ -3,7 +3,7 @@ import { ArrowLeft, CheckCircle2, QrCode, ShieldCheck, UserCheck } from 'lucide-
 import { useSportPro } from '../context/SportProContext';
 
 export const SmartQRContextPage: React.FC = () => {
-  const { activeSmartQR, closeSmartQR, user, loginWithCredential, navigateTo, logAudit } = useSportPro();
+  const { activeSmartQR, closeSmartQR, user, navigateTo, logAudit } = useSportPro();
   const [checkedIn, setCheckedIn] = useState(false);
 
   if (!activeSmartQR) return null;
@@ -14,11 +14,8 @@ export const SmartQRContextPage: React.FC = () => {
   };
 
   const handleEnterSystem = () => {
-    if (!user) {
-      loginWithCredential('USR-1042', 'Atleta/Deportista');
-    }
     closeSmartQR();
-    navigateTo('qr_hub');
+    if (user) navigateTo('qr_hub');
   };
 
   return (

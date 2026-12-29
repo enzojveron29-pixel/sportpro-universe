@@ -217,7 +217,6 @@ export const StandaloneLoginView: React.FC = () => {
     loginWithFirebaseEmail,
     loginAsSuperadmin,
     loginWithRegisteredAccount,
-    loginWithCredential,
     registerAccount,
     sendPasswordRecovery,
     openSmartQR,
@@ -747,13 +746,8 @@ export const StandaloneLoginView: React.FC = () => {
         return;
       }
 
-      if (!clean.toUpperCase().startsWith('USR-')) {
-        setAuthError('Ingresá tu contraseña para iniciar sesión.');
-        passwordInputRef.current?.focus();
-        return;
-      }
-
-      loginWithCredential(clean, selectedRole, selectedLoginAx02Code || undefined, keepSignedIn);
+      setAuthError('Ingresá tu contraseña para iniciar sesión.');
+      passwordInputRef.current?.focus();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
     } finally {

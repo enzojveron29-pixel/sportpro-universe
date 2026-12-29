@@ -44,7 +44,7 @@ export interface ServerUserSummary {
   role: string;
   roleLabel?: string;
   disciplines: string[];
-  status: 'Pendiente' | 'Aprobado' | 'Rechazado';
+  status: 'Pendiente' | 'En revisión' | 'Requiere corrección' | 'Aprobado' | 'Rechazado';
   isMinor: boolean;
   membershipPlanName?: string;
   createdAtISO: string;

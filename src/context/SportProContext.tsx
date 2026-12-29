@@ -62,6 +62,7 @@ import {
   handleFirestoreError,
   OperationType,
   resetFirebasePassword,
+  registerFirebaseEmail,
   setCachedMemberToken,
   setCachedSuperadminToken,
   signInFirebaseEmail,
@@ -98,8 +99,6 @@ import { getAuthBearerToken } from '../lib/firebase';
 import { accessRequest, getAccessSummary, type AccessSummary } from '../lib/institutionAccessClient';
 import {
   clearLocalCredentialSession,
-  loadLocalCredentialSession,
-  saveLocalCredentialSession,
   setUserKeepSignedInPreference,
 } from '../lib/sessionPersistence';
 import {
@@ -772,6 +771,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const institutionsRef = useRef<Institution[]>(institutions);
   institutionsRef.current = institutions;
   const interactiveAuthRef = useRef<boolean>(false);
+  const registrationIdentityRef = useRef(false);
 
   const mergeServerInstitutions = useCallback((serverList: InstitutionLookupResult[]) => {
     if (!Array.isArray(serverList) || serverList.length === 0) return;
@@ -2006,6 +2006,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Firebase Auth Subscription + Multi-Institution Membership & Catalog Hydration
   useEffect(() => {
     const unsub = subscribeAuthState(async (fbUser) => {
+      if (registrationIdentityRef.current) return;
       if (fbUser) {
         const isSuperAdminEmail = [
           'enzojoseveron@gmail.com',
@@ -2192,7 +2193,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               token?: string;
               registration?: ServerRegistrationItem;
             };
-            if (checkResp.status === 403) {
+            if (!checkResp.ok || checkData.status !== 'Aprobado') {
               await signOutFirebase().catch(() => undefined);
               setUser(null);
               setAuthLoading(false);
@@ -2203,7 +2204,10 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               if (checkData.token) setCachedMemberToken(checkData.token);
             }
           } catch {
-            // ignore network failure
+            await signOutFirebase().catch(() => undefined);
+            setUser(null);
+            setAuthLoading(false);
+            return;
           }
         }
 
@@ -2399,9 +2403,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 dni: reg.dni,
                 role: reg.role,
                 activeInstitutionId: targetInstId,
-                institutionIds: Array.from(
-                  new Set([...(targetInstId ? [targetInstId] : []), ...nextInstitutions.map((i) => i.id)])
-                ),
+                institutionIds: targetInstId ? [targetInstId] : [],
                 ...(targetInstId
                   ? {
                       memberships: {
@@ -2450,14 +2452,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           // Ignore server session probe failure
         }
 
-        if (!restored) {
-          const localCred = loadLocalCredentialSession();
-          if (localCred?.profile) {
-            clearCachedSuperadminToken();
-            clearCachedMemberToken();
-            setUser(localCred.profile);
-          }
-        }
+        if (!restored) clearLocalCredentialSession();
       }
       setAuthLoading(false);
     });
@@ -2588,7 +2583,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const list = await fetchServerRegistrations(
         effectiveRole === 'Superadmin' ? undefined : activeInstitution.id
       );
-      const pendingList = list.filter((r) => r.status === 'Pendiente');
+      const pendingList = list.filter((r) => ['Pendiente', 'En revisión', 'Requiere corrección'].includes(r.status));
       const nextCount = pendingList.length;
       setPendingRegistrationsCount(nextCount);
       if (nextCount === 0) {
@@ -2731,6 +2726,42 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.removeEventListener('sportpro-registrations-updated', onRegUpdate);
   }, [refreshPendingRegistrationsCount]);
 
+  // Vercel functions do not share a WebSocket process. Refresh the authorized
+  // server view while the panel is open, including after returning online.
+  useEffect(() => {
+    if (!user || !isActivityRegistrationApprover(effectiveRole, simulatedRole ? undefined : activeMembership?.ax02RoleCode)) return;
+    let stopped = false;
+    let busy = false;
+    let previous = '';
+    const sync = async () => {
+      if (stopped || busy || !navigator.onLine || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        const rows = await fetchServerRegistrations(effectiveRole === 'Superadmin' ? undefined : activeInstitution.id);
+        const fingerprint = JSON.stringify(rows.map((r) => [r.id, r.status, r.updatedAtISO]));
+        if (!stopped && fingerprint !== previous) {
+          previous = fingerprint;
+          window.dispatchEvent(new CustomEvent('sportpro-registrations-updated'));
+        }
+      } catch {
+        // Keep the last successful view; retry when connectivity returns.
+      } finally { busy = false; }
+    };
+    void sync();
+    const timer = window.setInterval(() => void sync(), 30000);
+    const wake = () => void sync();
+    window.addEventListener('online', wake);
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [user, effectiveRole, simulatedRole, activeMembership?.ax02RoleCode, activeInstitution.id]);
+
   // Auth Actions
   const loginWithGoogle = useCallback(async (keepSignedIn = false) => {
     interactiveAuthRef.current = true;
@@ -2773,7 +2804,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
           body: JSON.stringify({ email: fbUser.email || email }),
         });
-        if (checkResp.status === 403) {
+        if (!checkResp.ok) {
           const errData = (await checkResp.json().catch(() => ({}))) as { error?: string };
           await signOutFirebase().catch(() => undefined);
           interactiveAuthRef.current = false;
@@ -2783,10 +2814,9 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           );
         }
       } catch (err) {
-        if (err instanceof Error && (err.message.includes('aprobación') || err.message.includes('rechazada'))) {
-          interactiveAuthRef.current = false;
-          throw err;
-        }
+        await signOutFirebase().catch(() => undefined);
+        interactiveAuthRef.current = false;
+        throw err;
       }
     },
     []
@@ -2948,9 +2978,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dni: reg.dni,
         role: reg.role,
         activeInstitutionId: targetInstId,
-        institutionIds: Array.from(
-          new Set([...(targetInstId ? [targetInstId] : []), ...nextInstitutions.map((i) => i.id)])
-        ),
+                institutionIds: targetInstId ? [targetInstId] : [],
         ...(targetInstId
           ? {
               memberships: {
@@ -2992,91 +3020,26 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         receiptUrl: reg.receiptUrl,
         receiptName: reg.receiptName,
       });
+      if (reg.reviewHistory?.length) {
+        const notice: AppNotification = {
+          id: `registration_approved_${reg.id}_${reg.updatedAtISO}`,
+          institutionId: targetInstId, targetUserId: reg.id,
+          title: 'Solicitud de registro aprobada',
+          body: `Tu acceso a ${reg.institutionName || 'la institución'} fue habilitado.`,
+          level: 'info', read: false, category: 'Sistema', status: 'open',
+          source: 'Aprobación de cuentas', createdAt: reg.approvedAtISO || reg.updatedAtISO,
+        };
+        setBaseNotifications(prev => prev.some(n => n.id === notice.id) ? prev : [notice, ...prev]);
+      }
       setPostLoginFeeAlertOpen(true);
       return 'logged_in';
     },
     [institutions]
   );
 
-  const loginWithCredential = useCallback(
-    (
-      identifier: string,
-      role: SportProRole = 'Director Técnico (DT)',
-      ax02RoleCode?: string,
-      keepSignedIn = false
-    ) => {
-      const clean = identifier.trim();
-      if (
-        role === 'Superadmin' ||
-        clean.toLowerCase() === 'enzo' ||
-        clean.toUpperCase() === 'USR-0001'
-      ) {
-        throw new Error('La cuenta Superadministrador requiere usuario y contraseña verificados.');
-      }
-      clearCachedSuperadminToken();
-      clearCachedMemberToken();
-      void fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      }).catch(() => undefined);
-      if (auth.currentUser) {
-        void signOutFirebase().catch(() => undefined);
-      }
-      const isUsr = clean.toUpperCase().startsWith('USR-');
-      const isPhone = /^\+?[0-9\s-]{6,}$/.test(clean);
-      const isSuperEmail = [
-        'enzojoseveron@gmail.com',
-        'lic.enzojveron@gmail.com',
-        'lic.prof.enzoveron@gmail.com',
-        'licen.enzojoseveron@gmail.com',
-      ].includes(clean.toLowerCase());
-      if (isSuperEmail) {
-        throw new Error('Ingresá con Google o con tu contraseña para cuentas Superadministrador.');
-      }
-      const assignedRole: SportProRole = role;
-      const feeStatus: UserProfile['feeStatus'] = 'Vigente';
-      const uid = `local_${clean.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 24)}`;
-      const officialId = isUsr ? clean.toUpperCase() : `USR-${Math.floor(1000 + Math.random() * 8999)}`;
-      const ax02Prof = ax02RoleCode ? getAx02RoleProfile(ax02RoleCode) : null;
-      const defaultInstId = institutions[0]?.id || '';
-
-      const profile: UserProfile = {
-        uid,
-        officialId,
-        displayName: isUsr ? `Usuario ${clean.toUpperCase()}` : isPhone ? `Socio ${clean}` : clean.split('@')[0] || 'Usuario SportPro',
-        email: clean.includes('@') ? clean : '',
-        phone: isPhone ? clean : '',
-        role: assignedRole,
-        activeInstitutionId: defaultInstId,
-        institutionIds: institutions.map((i) => i.id),
-        ...(ax02Prof && defaultInstId
-          ? {
-              memberships: {
-                [defaultInstId]: {
-                  institutionId: defaultInstId,
-                  userId: uid,
-                  role: assignedRole,
-                  roleLabel: ax02Prof.title,
-                  ax02RoleCode: ax02Prof.code,
-                  ax02RoleTitle: ax02Prof.title,
-                  scopeLevel: ax02Prof.scopeLevel,
-                  status: 'active',
-                },
-              },
-            }
-          : {}),
-        feeStatus,
-        authMode: isUsr ? 'official_id' : isPhone ? 'phone' : 'firebase',
-      };
-
-      setUserKeepSignedInPreference([clean, uid, officialId], Boolean(keepSignedIn));
-      saveLocalCredentialSession(profile, Boolean(keepSignedIn));
-      setUser(profile);
-      setPostLoginFeeAlertOpen(true);
-    },
-    [institutions]
-  );
+  const loginWithCredential = useCallback(() => {
+    throw new Error('Ingresá con tu cuenta y contraseña para continuar.');
+  }, []);
 
   const registerAccount = useCallback(
     async (payload: {
@@ -3175,9 +3138,26 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      const resp = await fetch('/api/auth/register-pending', {
+      let registrationToken: string;
+      registrationIdentityRef.current = true;
+      try {
+        let identity;
+        try {
+          identity = await registerFirebaseEmail(payload.email.trim(), payload.password, payload.displayName.trim());
+        } catch (error) {
+          if ((error as { code?: string }).code !== 'auth/email-already-in-use') throw error;
+          identity = await signInFirebaseEmail(payload.email.trim(), payload.password);
+        }
+        registrationToken = await identity.getIdToken();
+      } catch {
+        throw new Error('No se pudo verificar el correo con Firebase. Revisá la conexión o usá la contraseña de la cuenta existente.');
+      } finally {
+        await signOutFirebase().catch(() => undefined);
+        registrationIdentityRef.current = false;
+      }
+      const submit = () => fetch('/api/auth/register-pending', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${registrationToken}` },
         body: JSON.stringify({
           fullName: payload.displayName.trim(),
           dni: payload.dni.trim(),
@@ -3212,6 +3192,10 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           receipt: payload.receipt,
         }),
       });
+      let resp = await submit();
+      if (resp.status === 409 && (await resp.clone().json().catch(() => ({})) as { code?: string }).code === 'STORE_CONFLICT') {
+        resp = await submit();
+      }
 
       const data = (await resp.json().catch(() => ({}))) as {
         pendingApproval?: true;

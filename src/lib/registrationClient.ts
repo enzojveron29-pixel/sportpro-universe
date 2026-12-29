@@ -22,6 +22,7 @@ export interface ServerRegistrationItem {
   fullName: string;
   dni: string;
   email: string;
+  firebaseUid?: string;
   phone: string;
   role: SportProRole;
   roleLabel?: string;
@@ -51,7 +52,8 @@ export interface ServerRegistrationItem {
   receiptMimeType: string;
   receiptSizeBytes: number;
   receiptKind: 'image' | 'pdf' | 'word' | 'document';
-  status: 'Pendiente' | 'Aprobado' | 'Rechazado';
+  status: 'Pendiente' | 'En revisión' | 'Requiere corrección' | 'Aprobado' | 'Rechazado';
+  reviewHistory?: Array<{ status: string; actor: string; at: string; note?: string }>;
   rejectionReason?: string;
   reviewedBy?: string;
   approvedAtISO: string | null;
@@ -281,20 +283,30 @@ export async function uploadRegistrationReceiptFile(
   file: File,
   institutionId: string
 ): Promise<UploadedReceiptMeta> {
-  const resp = await fetch('/api/registrations/receipt', {
-    method: 'POST',
-    headers: {
-      'Content-Type': file.type || 'application/octet-stream',
-      'X-Institution-Id': institutionId || 'pending_inst',
-      'X-File-Name': encodeURIComponent(file.name),
-      'X-Mime-Type': file.type || 'application/octet-stream',
-    },
-    body: file,
-  });
-  const data = (await resp.json().catch(() => ({}))) as UploadedReceiptMeta & { error?: string };
-  if (!resp.ok || !data.url) {
-    throw new Error(data.error || 'No se pudo subir el comprobante de pago.');
+  const health = await fetch('/api/health', { cache: 'no-store' });
+  if (!health.ok) throw new Error('No se pudo conectar con el servidor de registros.');
+  const cloud = (await health.json() as { database?: string }).database === 'supabase';
+  const partSize = 2 * 1024 * 1024;
+  const count = cloud ? Math.ceil(file.size / partSize) : 1;
+  const uploadId = cloud ? crypto.randomUUID() : '';
+  let data: UploadedReceiptMeta & { error?: string } = {} as UploadedReceiptMeta;
+  for (let part = 0; part < count; part++) {
+    const resp = await fetch('/api/registrations/receipt', {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-Institution-Id': institutionId || 'pending_inst',
+        'X-File-Name': encodeURIComponent(file.name),
+        'X-Mime-Type': file.type || 'application/octet-stream',
+        ...(cloud ? { 'X-Upload-Id': uploadId, 'X-File-Size': String(file.size),
+          'X-Part-Index': String(part), 'X-Part-Count': String(count) } : {}),
+      },
+      body: cloud ? file.slice(part * partSize, (part + 1) * partSize) : file,
+    });
+    data = await resp.json().catch(() => ({})) as UploadedReceiptMeta & { error?: string };
+    if (!resp.ok) throw new Error(data.error || 'No se pudo subir el comprobante de pago.');
   }
+  if (!data.url) throw new Error('No se pudo confirmar el comprobante. Volvé a intentarlo.');
   return data;
 }
 
@@ -309,7 +321,10 @@ export async function fetchServerRegistrations(
       Authorization: `Bearer ${token}`,
     },
   });
-  if (!resp.ok) return [];
+  if (!resp.ok) {
+    const error = await resp.json().catch(() => ({})) as { error?: string };
+    throw new Error(error.error || 'No se pudieron sincronizar las solicitudes.');
+  }
   const data = (await resp.json().catch(() => ({}))) as {
     registrations?: ServerRegistrationItem[];
   };
@@ -318,8 +333,8 @@ export async function fetchServerRegistrations(
 
 export async function reviewServerRegistration(
   registrationId: string,
-  decision: 'Aprobado' | 'Rechazado',
-  rejectionReason?: string
+  decision: 'Aprobado' | 'Rechazado' | 'En revisión' | 'Requiere corrección',
+  note?: string
 ): Promise<ServerRegistrationItem> {
   const token = await getAuthBearerToken();
   if (!token) {
@@ -331,7 +346,7 @@ export async function reviewServerRegistration(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ decision, rejectionReason }),
+    body: JSON.stringify({ decision, note }),
   });
   const data = (await resp.json().catch(() => ({}))) as {
     registration?: ServerRegistrationItem;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +20,7 @@ import { useSportPro } from '../../../context/SportProContext';
 import { ALL_ROLES } from '../../../data/catalog';
 import { getAx02RoleProfile, inferDefaultAx02RoleForBaseRole } from '../../../data/athlonixRoleCatalog';
 import { formatMembershipRemaining } from '../../../lib/membershipUtils';
+import { isActivityRegistrationApprover } from '../../../lib/roleCapabilityMatrix';
 import {
   fetchServerRegistrations,
   reviewServerRegistration,
@@ -113,6 +114,8 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
   const {
     user,
     effectiveRole,
+    simulatedRole,
+    activeMembership,
     activeInstitution,
     activeOrgProfile,
     theme,
@@ -122,20 +125,42 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
   } = useSportPro();
   const isDark = theme === 'dark';
   const isStaff = isStaffRosterRole(effectiveRole);
+  const canReviewRegistrations = isActivityRegistrationApprover(effectiveRole, simulatedRole ? undefined : activeMembership?.ax02RoleCode);
 
   const [serverRegs, setServerRegs] = useState<ServerRegistrationItem[]>([]);
+  const registrationLoadRef = useRef(0);
+  const [syncError, setSyncError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('Todas');
+  const [institutionFilter, setInstitutionFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [searchFilter, setSearchFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const filteredServerRegs = useMemo(() => serverRegs.filter((r) =>
+    (statusFilter === 'Todas' || r.status === statusFilter) &&
+    (!institutionFilter || r.institutionId === institutionFilter) &&
+    (!dateFilter || r.createdAtISO.slice(0, 10) === dateFilter) &&
+    (!typeFilter || r.institutionMode === typeFilter) &&
+    (!searchFilter || `${r.fullName} ${r.email} ${r.dni} ${r.role}`.toLowerCase().includes(searchFilter.toLowerCase()))
+  ), [serverRegs, statusFilter, institutionFilter, dateFilter, searchFilter, typeFilter]);
   const [previewTarget, setPreviewTarget] = useState<ReceiptPreviewTarget | null>(null);
   const [busyRegId, setBusyRegId] = useState<string | null>(null);
 
   const loadServerRegs = useCallback(async () => {
-    if (!isStaff) return;
-    const list = await fetchServerRegistrations(
-      effectiveRole === 'Superadmin' ? undefined : activeInstitution.id
-    );
-    setServerRegs(list);
-  }, [isStaff, effectiveRole, activeInstitution.id]);
+    const request = ++registrationLoadRef.current;
+    if (!canReviewRegistrations) { setServerRegs([]); return; }
+    try {
+      const list = await fetchServerRegistrations(effectiveRole === 'Superadmin' ? undefined : activeInstitution.id);
+      if (request !== registrationLoadRef.current) return;
+      setServerRegs(list);
+      setSyncError('');
+    } catch (error) {
+      if (request !== registrationLoadRef.current) return;
+      setSyncError(error instanceof Error ? error.message : 'No se pudieron sincronizar las solicitudes.');
+    }
+  }, [canReviewRegistrations, effectiveRole, activeInstitution.id]);
 
   useEffect(() => {
+    setServerRegs([]);
     void loadServerRegs();
   }, [loadServerRegs]);
 
@@ -181,7 +206,7 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
 
   const pendingCount = useMemo(
     () =>
-      serverRegs.filter((r) => r.status === 'Pendiente').length +
+      serverRegs.filter((r) => ['Pendiente', 'En revisión', 'Requiere corrección'].includes(r.status)).length +
       joinRequests.filter((r) => r.status === 'Pendiente').length,
     [serverRegs, joinRequests]
   );
@@ -193,12 +218,15 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
 
   const handleReviewServerReg = async (
     reg: ServerRegistrationItem,
-    decision: 'Aprobado' | 'Rechazado'
+    decision: 'Aprobado' | 'Rechazado' | 'En revisión' | 'Requiere corrección'
   ) => {
     if (busyRegId) return;
     setBusyRegId(reg.id);
     try {
-      const updated = await reviewServerRegistration(reg.id, decision);
+      const note = decision === 'Rechazado' || decision === 'Requiere corrección'
+        ? window.prompt('Indicá el motivo para el solicitante:')?.trim() : undefined;
+      if ((decision === 'Rechazado' || decision === 'Requiere corrección') && !note) return;
+      const updated = await reviewServerRegistration(reg.id, decision, note);
       setServerRegs((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       await refreshPendingRegistrationsCount();
       if (decision === 'Aprobado') {
@@ -214,10 +242,10 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
           `${updated.fullName} aprobado (${updated.membershipPlanName}).`
         );
         onToast(`${updated.fullName} aprobado. Comenzó a correr su membresía (${updated.membershipDurationLabel}).`);
-      } else {
+      } else if (decision === 'Rechazado') {
         logAudit('Rechazo de Solicitud', 'aprobacion_usuarios', `Solicitud de ${updated.fullName} rechazada.`);
         onToast(`Solicitud de ${updated.fullName} rechazada.`);
-      }
+      } else onToast(`Solicitud marcada: ${decision}.`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'No se pudo procesar la revisión.');
     } finally {
@@ -524,8 +552,23 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
         </form>
 
         {/* Requests List */}
+        <div className="flex flex-wrap gap-2 text-xs pb-2">
+          <input aria-label="Buscar solicitud" placeholder="Nombre, correo, DNI o rol" value={searchFilter} onChange={e => setSearchFilter(e.target.value)} className="rounded-lg border px-2 py-1" />
+          <select aria-label="Estado" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="rounded-lg border px-2 py-1">
+            {['Todas', 'Pendiente', 'En revisión', 'Requiere corrección', 'Aprobado', 'Rechazado'].map(s => <option key={s}>{s}</option>)}
+          </select>
+          {effectiveRole === 'Superadmin' && <select aria-label="Institución" value={institutionFilter} onChange={e => setInstitutionFilter(e.target.value)} className="rounded-lg border px-2 py-1">
+            <option value="">Todas las instituciones</option>
+            {[...new Map(serverRegs.map(r => [r.institutionId, r.institutionName || r.institutionId])).entries()].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>}
+          <input aria-label="Fecha de registro" type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} className="rounded-lg border px-2 py-1" />
+          <select aria-label="Tipo de registro" value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="rounded-lg border px-2 py-1">
+            <option value="">Todos los tipos</option><option value="join">Unirse</option><option value="create">Crear institución</option>
+          </select>
+        </div>
         <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
-          {serverRegs.map((reg) => {
+          {syncError && <p role="alert" className="text-sm text-amber-500">{syncError}</p>}
+          {filteredServerRegs.map((reg) => {
             const isBusy = busyRegId === reg.id;
             const remaining =
               reg.status === 'Aprobado' && reg.membershipExpiresAtISO
@@ -604,8 +647,10 @@ export const RequestsAndInvitesPanel: React.FC<RequestsAndInvitesPanelProps> = (
                   </button>
                 </div>
 
-                {reg.status === 'Pendiente' && isStaff && (
-                  <div className="flex items-center justify-end gap-2 pt-1">
+                {['Pendiente', 'En revisión', 'Requiere corrección'].includes(reg.status) && canReviewRegistrations && (
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <button type="button" disabled={isBusy} onClick={() => void handleReviewServerReg(reg, 'En revisión')} className="px-2.5 py-1 rounded-lg bg-slate-500/15 font-semibold">En revisión</button>
+                    <button type="button" disabled={isBusy} onClick={() => void handleReviewServerReg(reg, 'Requiere corrección')} className="px-2.5 py-1 rounded-lg bg-amber-500/15 font-semibold">Pedir corrección</button>
                     <button
                       type="button"
                       disabled={isBusy}

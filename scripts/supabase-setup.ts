@@ -9,6 +9,23 @@ try {
   await sql`create table if not exists sportpro_app.snapshots (
     name text primary key, value jsonb not null, revision integer not null default 1
   )`;
+  await sql`alter table sportpro_app.snapshots enable row level security`;
+  await sql`revoke all on sportpro_app.snapshots from public`;
+  await sql`create table if not exists sportpro_app.solicitudes_registro (
+    id text primary key, email text not null, dni text not null, institution_id text not null,
+    status text not null, document jsonb not null, revision integer not null default 1
+  )`;
+  await sql`create index if not exists solicitudes_institution on sportpro_app.solicitudes_registro (institution_id, status)`;
+  await sql`create index if not exists solicitudes_email on sportpro_app.solicitudes_registro (lower(email))`;
+  await sql`alter table sportpro_app.solicitudes_registro enable row level security`;
+  await sql`revoke all on sportpro_app.solicitudes_registro from public`;
+  await sql`create table if not exists sportpro_app.registration_receipt_parts (
+    id text not null, part integer not null, part_count integer not null, institution_id text not null,
+    name text not null, mime text not null, total_bytes bigint not null, data bytea not null,
+    created_at timestamptz not null default now(), primary key (id, part)
+  )`;
+  await sql`alter table sportpro_app.registration_receipt_parts enable row level security`;
+  await sql`revoke all on sportpro_app.registration_receipt_parts from public`;
   await sql`create table if not exists sportpro_app.institution_access_versions (
     institution_id text not null, revision integer not null, document jsonb not null,
     actor text not null, reason text not null, created_at timestamptz not null default now(),
@@ -64,8 +81,19 @@ try {
         throw error;
       }
       const value = JSON.stringify(JSON.parse(raw));
+      if (name === 'registrations') {
+        const records = JSON.parse(raw) as Array<Record<string, unknown>>;
+        if (!Array.isArray(records) || records.some((r) => !r || typeof r.id !== 'string')) throw new Error('Solicitudes locales inválidas.');
+        await sql.begin(async (tx) => {
+          await tx`select pg_advisory_xact_lock(782341901)`;
+          for (const r of records) await tx`insert into sportpro_app.solicitudes_registro (id, email, dni, institution_id, status, document)
+            values (${String(r.id)}, ${String(r.email || '')}, ${String(r.dni || '')}, ${String(r.institutionId || '')},
+              ${String(r.status || 'Pendiente')}, ${JSON.stringify(r)}::text::jsonb) on conflict (id) do nothing`;
+        });
+        continue;
+      }
       await sql`insert into sportpro_app.snapshots (name, value, revision)
-        values (${name}, ${value}::jsonb, 1) on conflict do nothing`;
+        values (${name}, ${value}::text::jsonb, 1) on conflict do nothing`;
     }
     console.log('Importación terminada. Las copias existentes en Supabase se conservaron.');
   } else {

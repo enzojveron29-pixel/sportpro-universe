@@ -128,7 +128,7 @@ export interface UserProfile {
   membershipDurationLabel?: string;
   membershipApprovedAtISO?: string;
   membershipExpiresAtISO?: string;
-  membershipStatus?: 'Pendiente' | 'Aprobado' | 'Rechazado' | 'Vencida';
+  membershipStatus?: 'Pendiente' | 'En revisión' | 'Requiere corrección' | 'Aprobado' | 'Rechazado' | 'Vencida';
   receiptUrl?: string;
   receiptName?: string;
 }
