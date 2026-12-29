@@ -1457,7 +1457,7 @@ service cloud.firestore {
 
       // Physical assessment records contain sensitive fitness information.
       function canManagePhysicalPro(inst) {
-        return isHealthClinicalRole(inst) || (isVerifiedUser() && hasMem(inst) && memData(inst).role == 'Preparador Físico');
+        return isStaffOrOwner(inst);
       }
       function validPhysicalPro(inst, id) {
         return isValidId(id) && incoming().keys().hasOnly(['institutionId', 'data', 'updatedBy', 'updatedAt'])

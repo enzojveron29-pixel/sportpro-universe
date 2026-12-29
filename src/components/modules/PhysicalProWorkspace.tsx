@@ -45,7 +45,7 @@ function BodyGuide({field}:{field:keyof BodyMeasures}) {
  </details>;
 }
 
-const roles=['Superadmin','Presidente','Administrador','Dueño de Gimnasio','Preparador Físico','Fisioterapeuta','Nutricionista'];
+const roles=['Superadmin','Presidente','Administrador','Dueño de Gimnasio','Profesor','Entrenador','Director Técnico (DT)','Preparador Físico','Fisioterapeuta','Nutricionista'];
 type Tab='perfil'|'medidas'|'pruebas'|'resultados'|'historial'|'admin';
 const tabs:Array<[Tab,string,React.ReactNode]>=[
  ['perfil','Evaluado',<UserRound size={17}/>],['medidas','Antropometría',<Ruler size={17}/>],
@@ -192,12 +192,19 @@ function makeEvaluation(p:PhysicalProfile,guides:ConfigGuide[],evaluator:string)
  notes:'',updated:new Date().toISOString(),evaluator};
 }
 export function PhysicalProWorkspace() {
- const {activeInstitution,user,effectiveRole}=useSportPro();
- const [verified,setVerified]=useState(false);
+ const {activeInstitution,institutions,switchInstitution,user,effectiveRole,isModuleAllowed}=useSportPro();
+ const [verified,setVerified]=useState<boolean|null>(null);
  useEffect(()=>onAuthStateChanged(auth,u=>setVerified(!!u?.emailVerified)),[]);
- if (roles.includes(effectiveRole) && activeInstitution.id && !verified) return <LegacyWorkspaceNotice/>;
- if (!roles.includes(effectiveRole) || !activeInstitution.id) return <div className={card}>
-   <h2 className="font-bold">Evaluación Física PRO</h2><p>Se requiere una sesión verificada con permiso profesional para acceder a estos datos.</p></div>;
+ if (!activeInstitution.id) return <div className={card}>
+   <h2 className="font-bold">Evaluación Física PRO</h2>
+   <p>Seleccioná una institución para consultar sus evaluaciones.</p>
+   {institutions.map(i=><button key={i.id} className={secondary} onClick={()=>switchInstitution(i.id)}>{i.name}</button>)}
+   {!institutions.length && <p className="text-sm opacity-70">No hay instituciones disponibles en esta sesión. Revisá la institución asignada a tu cuenta.</p>}
+ </div>;
+ if (!roles.includes(effectiveRole) || !isModuleAllowed('evaluaciones')) return <div className={card}>
+   <h2 className="font-bold">Evaluación Física PRO</h2><p>Tu rol activo no tiene acceso profesional a las evaluaciones de esta institución. Revisá el rol y los permisos del módulo.</p></div>;
+ if (verified===null) return <div className={card}>Cargando sesión…</div>;
+ if (!verified) return <LegacyWorkspaceNotice/>;
  return <Workspace key={activeInstitution.id+':'+user?.uid}/>;
 }
 function LegacyWorkspaceNotice() {
