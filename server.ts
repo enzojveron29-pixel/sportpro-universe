@@ -526,6 +526,9 @@ async function tryOptionalLocalOpenModel(systemInstruction: string, prompt: stri
 
 export async function createServer() {
   const app = express();
+  // Routes also broadcast after registration on Vercel, where the local
+  // WebSocket server is not started. Keep the registry initialized in both modes.
+  const clients = new Set<ClientMeta>();
   app.set('trust proxy', 1);
   let cloudHooks: { capture: () => Record<string, unknown>; restore: (data: Record<string, unknown>) => void } | undefined;
   app.use('/api', createSupabaseStoreMiddleware(() => cloudHooks));
@@ -15494,7 +15497,6 @@ export async function createServer() {
     availability: 'Disponible' | 'En entrenamiento' | 'Ocupado' | 'Solo urgencias';
   }
 
-  const clients = new Set<ClientMeta>();
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (request, socket, head) => {
