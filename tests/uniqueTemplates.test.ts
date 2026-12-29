@@ -1,19 +1,31 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { SYSTEM_AREAS, SYSTEM_MODULES } from '../src/data/catalog';
 import {
   ALL_PLATFORM_FUNCTIONS,
   FUNCTIONS_BY_MODULE_ID,
 } from '../src/lib/platformCatalogExplorer';
-import { ECOSYSTEM_20_SPECS } from '../src/components/modules/domains/DomainSportsEcosystem20Modules';
-import { MEMBER_ECOSYSTEM_SPECS } from '../src/components/modules/domains/DomainMemberSelfServiceModules';
-import { SPORTPRO_NEW_20_SPECS } from '../src/components/modules/domains/DomainSportPro20NewAreasModules';
-import {
-  resolveFunctionTemplateBlueprint,
-  type FunctionTemplateArchetype,
-} from '../src/components/modules/shared/FocusedFunctionWorkbench';
+import type { FunctionTemplateArchetype } from '../src/components/modules/shared/FocusedFunctionWorkbench';
 import type { ModuleLayoutArchetype } from '../src/components/modules/shared/DomainTemplateViews';
+
+// These UI modules import Vite assets. Give Node the same asset URL behavior
+// while loading their exported specifications in this test.
+registerHooks({
+  load(url, context, nextLoad) {
+    if (/^file:.*\.(jpg|jpeg|png|webp|svg)(\?.*)?$/i.test(url)) {
+      return { format:'module', shortCircuit:true, source:'export default '+JSON.stringify(fileURLToPath(url)) };
+    }
+    if (/^file:.*\.css(\?.*)?$/i.test(url)) return { format:'module', shortCircuit:true, source:'export default {}' };
+    return nextLoad(url, context);
+  },
+});
+const { ECOSYSTEM_20_SPECS } = await import('../src/components/modules/domains/DomainSportsEcosystem20Modules');
+const { MEMBER_ECOSYSTEM_SPECS } = await import('../src/components/modules/domains/DomainMemberSelfServiceModules');
+const { SPORTPRO_NEW_20_SPECS } = await import('../src/components/modules/domains/DomainSportPro20NewAreasModules');
+const { resolveFunctionTemplateBlueprint } = await import('../src/components/modules/shared/FocusedFunctionWorkbench');
 
 const VALID_MODULE_LAYOUTS = new Set<ModuleLayoutArchetype>([
   'kanban_lanes',
