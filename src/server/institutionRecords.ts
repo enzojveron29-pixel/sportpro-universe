@@ -1,10 +1,10 @@
 import { Router, type Request } from 'express';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { database, supabaseStoreEnabled } from './supabaseStore';
-import { currentAccess, type AccessActor } from './institutionAccess';
-import { decideAccess, type Scope } from '../lib/institutionAccess';
-import { recordAccessEvent } from './accessAudit';
+import { database, supabaseStoreEnabled } from './supabaseStore.ts';
+import { currentAccess, type AccessActor } from './institutionAccess.ts';
+import { decideAccess, type Scope } from '../lib/institutionAccess.ts';
+import { recordAccessEvent } from './accessAudit.ts';
 
 type RecordVersion={id:string;revision:number;data:Record<string,unknown>;scope:Scope;deleted:boolean;actor:string;createdAt:string};
 const features=new Set(['evaluaciones:perfiles','evaluaciones:pruebas','evaluaciones:protocolos']);

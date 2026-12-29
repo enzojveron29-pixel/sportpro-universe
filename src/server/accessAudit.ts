@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { database, supabaseStoreEnabled } from './supabaseStore';
+import { database, supabaseStoreEnabled } from './supabaseStore.ts';
 
 type Event={id:string;actor:string;feature:string;action:string;resourceHash:string;createdAt:string};
 const dir=path.resolve(process.env.SPORTPRO_ACCESS_DATA_DIR||'.registration_data','access-events');

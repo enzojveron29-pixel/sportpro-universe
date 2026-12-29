@@ -1,4 +1,4 @@
-import { SYSTEM_MODULES } from '../data/catalog';
+import { SYSTEM_MODULES } from '../data/catalog.ts';
 
 export const accessActions = ['view','create','edit','delete','approve','reject','download','export','share','assign','configure','administer'] as const;
 export type AccessAction = typeof accessActions[number];

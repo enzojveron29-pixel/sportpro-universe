@@ -1,11 +1,11 @@
 import { Router, type Request } from 'express';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { database, supabaseStoreEnabled } from './supabaseStore';
-import { accessActions, accessModules, accessTemplates, analyzeActivities, decideAccess, featureIds, proposePolicy, scopeKeys, visibleModule, type AccessPolicy, type Grant } from '../lib/institutionAccess';
-import { getActivityCapabilityProfile } from '../lib/roleCapabilityMatrix';
+import { database, supabaseStoreEnabled } from './supabaseStore.ts';
+import { accessActions, accessModules, accessTemplates, analyzeActivities, decideAccess, featureIds, proposePolicy, scopeKeys, visibleModule, type AccessPolicy, type Grant } from '../lib/institutionAccess.ts';
+import { getActivityCapabilityProfile } from '../lib/roleCapabilityMatrix.ts';
 import type { SportProRole } from '../types/sportpro';
-import { accessEvents } from './accessAudit';
+import { accessEvents } from './accessAudit.ts';
 
 export type AccessActor = {uid:string; email:string; role?:string; institutionId?:string; isSuperadmin:boolean};
 type Version = {revision:number; policy:AccessPolicy; actor:string; reason:string; createdAt:string};
