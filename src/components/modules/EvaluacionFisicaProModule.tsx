@@ -20,6 +20,7 @@ import {
   Gauge,
   Heart,
   History,
+  Info,
   Lightbulb,
   Move,
   Pencil,
@@ -212,6 +213,14 @@ const PerformanceGauge: React.FC<{
     </div>
   );
 };
+
+function LegacyTestInfo({ test, open }: { test: PhysicalTestDef; open: (test: PhysicalTestDef) => void }) {
+  return <button type="button" onClick={() => open(test)} title={'Información sobre ' + test.name}
+    aria-label={'Información sobre ' + test.name} aria-haspopup="dialog"
+    className="shrink-0 rounded-lg p-2 text-sky-600 hover:bg-sky-500/15 dark:text-sky-400 focus-visible:ring-2 focus-visible:ring-sky-500">
+    <Info size={18}/>
+  </button>;
+}
 
 export const EvaluacionFisicaProModule: React.FC = () => {
   const { activeInstitution, addNotification, logAudit, theme, createModuleItem } = useSportPro();
@@ -1179,14 +1188,14 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                     categoryTests.map((t) => {
                       const active = t.id === selectedTest.id;
                       return (
+                        <div key={t.id} className="flex items-center gap-1">
                         <button
-                          key={t.id}
                           type="button"
                           onClick={() => {
                             setSelectedCategory(t.capacityCategory);
                             setSelectedTestId(t.id);
                           }}
-                          className={`w-full text-left px-3 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                          className={`min-w-0 flex-1 text-left px-3 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-between cursor-pointer ${
                             active
                               ? 'bg-rose-600 text-white font-semibold'
                               : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
@@ -1195,6 +1204,8 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                           <span className="truncate">{t.name}</span>
                           <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
                         </button>
+                        <LegacyTestInfo test={t} open={setInstructionsModalTest}/>
+                        </div>
                       );
                     })
                   )}
@@ -1229,11 +1240,11 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                   <p className={`text-[11px] font-medium ${mutedTextCls}`}>Pruebas de {selectedCategory}</p>
                   <div className="flex flex-col gap-1">
                     {categoryTests.map((t) => (
+                      <div key={t.id} className="flex items-center gap-1">
                       <button
-                        key={t.id}
                         type="button"
                         onClick={() => setSelectedTestId(t.id)}
-                        className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] transition-colors flex items-center justify-between cursor-pointer ${
+                        className={`min-w-0 flex-1 text-left px-2.5 py-1.5 rounded-lg text-[11px] transition-colors flex items-center justify-between cursor-pointer ${
                           t.id === selectedTest.id
                             ? 'bg-slate-900 text-white dark:bg-white/10 dark:text-white font-semibold'
                             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5'
@@ -1242,6 +1253,8 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                         <span className="truncate">{t.shortName}</span>
                         <span className="tabular-nums opacity-70 ml-2 shrink-0">{t.unit}</span>
                       </button>
+                      <LegacyTestInfo test={t} open={setInstructionsModalTest}/>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -1801,7 +1814,8 @@ export const EvaluacionFisicaProModule: React.FC = () => {
                     <p className="text-[11px] text-slate-200">
                       {t.capacityCategory} · {t.sportScope}
                     </p>
-                    <h3 className="font-display text-sm font-bold truncate">{t.name}</h3>
+                    <div className="flex items-center gap-1"><h3 className="font-display text-sm font-bold truncate">{t.name}</h3>
+                      <LegacyTestInfo test={t} open={setInstructionsModalTest}/></div>
                   </div>
                 </div>
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
@@ -2440,6 +2454,7 @@ export const EvaluacionFisicaProModule: React.FC = () => {
               </div>
             </div>
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              <div className="rounded-xl bg-sky-500/10 p-3"><p className="font-bold">¿Para qué sirve?</p><p>{instructionsModalTest.objective}</p></div>
               <p className="leading-relaxed text-slate-700 dark:text-slate-300">{instructionsModalTest.description}</p>
               <div className={`${subSurfaceCls} p-3.5 space-y-1`}>
                 <p className="font-bold">Protocolo de Ejecución</p>

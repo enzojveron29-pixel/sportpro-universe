@@ -9,6 +9,7 @@ import { ageAt, authorizePhysicalExport, baseGuides, bodyIndicators, comparable,
 import { loadEvaluacionStore } from '../../lib/evaluacionFisicaProUtils';
 import { exportPhysicalReport, recommendations } from '../../lib/physicalProReport';
 import { TestDiagram } from './PhysicalTestDiagram';
+import { PhysicalTestInfo } from './PhysicalTestInfo';
 import { RecommendedExerciseVideos } from './RecommendedExerciseVideos';
 import { EvaluacionFisicaProModule } from './EvaluacionFisicaProModule';
 import { getAccessSummary, type AccessSummary } from '../../lib/institutionAccessClient';
@@ -366,6 +367,7 @@ function Workspace({access}:{access?:AccessSummary}) {
            const included=draft.results.some(r=>r.guide.id===g.id);
            return <div key={g.id} className="flex flex-wrap gap-2 items-center border border-slate-400/25 rounded-lg p-3">
              <span className="flex-1 text-sm">{g.name} · {g.unit}</span>
+             <PhysicalTestInfo guide={g}/>
              <button className={secondary} onClick={()=>toggleGuide(g)}>{included?'Quitar':'Agregar'}</button>
              {included && <button className={primary} onClick={()=>chooseGuide(g.id)}>Ver guía</button>}
            </div>;
@@ -373,7 +375,7 @@ function Workspace({access}:{access?:AccessSummary}) {
        <button className={secondary} disabled={busy} onClick={()=>void saveDraft()}>Guardar borrador</button>
      </div> : <div className={card}>
        <button className={secondary} onClick={()=>setGuideId('')}><ArrowLeft size={15} className="inline"/> Biblioteca</button>
-       <h2 className="text-xl font-bold">{selectedResult.guide.name}</h2>
+       <div className="flex items-center gap-2"><h2 className="text-xl font-bold">{selectedResult.guide.name}</h2><PhysicalTestInfo guide={selectedResult.guide}/></div>
        {stage==='guide' ? <>
          <p className="text-sm"><b>Objetivo:</b> {selectedResult.guide.objective}. <b>Sistema:</b> {selectedResult.guide.system}.</p>
          <TestDiagram pose={selectedResult.guide.pose}/>
@@ -407,7 +409,7 @@ function Workspace({access}:{access?:AccessSummary}) {
      {summary.missing.length>0 && <p className="text-sm">Faltan capacidades: {summary.missing.join(', ')}.</p>}
      {components.map(c=><div key={c} className="border border-slate-400/25 rounded-lg p-3"><h3 className="font-semibold">{c}</h3>
        {draft.results.filter(r=>r.guide.component===c).map(r=><div key={r.guide.id} className="text-sm flex flex-wrap gap-2 justify-between">
-         <span>{r.guide.name}: {r.value||'—'} {r.guide.unit} · {interpret(r,draft.profile,draft.date)}</span>
+         <span className="flex flex-1 items-center gap-1"><PhysicalTestInfo guide={r.guide}/>{r.guide.name}: {r.value||'—'} {r.guide.unit} · {interpret(r,draft.profile,draft.date)}</span>
          <button className="underline" onClick={()=>chooseGuide(r.guide.id)}>Abrir guía</button></div>)}
        {draft.results.filter(r=>r.guide.component===c).flatMap(r=>r.guide.references.map((ref,i)=><p key={r.guide.id+i} className="text-xs opacity-70">
          {r.guide.name}: referencia {ref.source} · {ref.version} · {ref.minAge}–{ref.maxAge} años · {ref.sex} · {ref.min??'—'} a {ref.max??'—'} {r.guide.unit}
