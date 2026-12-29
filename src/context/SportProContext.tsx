@@ -2496,7 +2496,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
         setModuleItems((prev) => {
           const others = prev.filter((item) => item.institutionId !== instId);
-          const visible = new Map(docs.map(item => [item.id, item]));
+          const visible = new Map<string, ModuleItem>(docs.map(item => [item.id, item]));
           for (const action of offlineQueueRef.current) {
             const p = action.payload;
             if (p?.institutionId !== instId || p?.createdBy !== fbUser.uid) continue;

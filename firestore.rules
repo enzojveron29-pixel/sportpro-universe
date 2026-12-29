@@ -1455,6 +1455,38 @@ service cloud.firestore {
         allow delete: if isVerifiedUser() && (isAdminRaw() || isOwnerRaw(institutionId) || existing().senderUid == request.auth.uid) && isValidId(institutionId) && isValidId(messageId);
       }
 
+      // Physical assessment records contain sensitive fitness information.
+      function canManagePhysicalPro(inst) {
+        return isHealthClinicalRole(inst) || (isVerifiedUser() && hasMem(inst) && memData(inst).role == 'Preparador Físico');
+      }
+      function validPhysicalPro(inst, id) {
+        return isValidId(id) && incoming().keys().hasOnly(['institutionId', 'data', 'updatedBy', 'updatedAt'])
+          && incoming().institutionId == inst && incoming().data is map
+          && incoming().data.id == id && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+      }
+      match /physical_pro_profiles/{id} {
+        allow read: if canManagePhysicalPro(institutionId);
+        allow create, update: if canManagePhysicalPro(institutionId) && validPhysicalPro(institutionId, id);
+        allow delete: if false;
+      }
+      match /physical_pro_protocols/{id} {
+        allow read: if canManagePhysicalPro(institutionId);
+        allow create, update: if isLeadershipOrAdmin(institutionId) && validPhysicalPro(institutionId, id);
+        allow delete: if false;
+      }
+      match /physical_pro_evaluations/{id} {
+        allow read: if canManagePhysicalPro(institutionId);
+        allow create, update: if canManagePhysicalPro(institutionId) && validPhysicalPro(institutionId, id);
+        allow delete: if false;
+        match /revisions/{revisionId} {
+          allow read: if canManagePhysicalPro(institutionId);
+          allow create: if canManagePhysicalPro(institutionId) && isValidId(revisionId)
+            && validPhysicalPro(institutionId, id);
+          allow update, delete: if false;
+        }
+      }
+
       // Operational Module Items across all 13 Areas
       match /module_items/{itemId} {
         function isValidModuleItem(data) {

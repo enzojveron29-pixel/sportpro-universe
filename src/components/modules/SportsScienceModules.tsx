@@ -7,7 +7,7 @@ import { toLocalDateISO } from '../../lib/calendarUtils';
 import { MediaAttachment } from '../../lib/mediaUtils';
 import { MediaAttachmentGallery, MediaAttachmentUploader } from '../MediaAttachmentUploader';
 import { ExerciseLibraryStudio } from './exercises/ExerciseLibraryStudio';
-import { EvaluacionFisicaProModule } from './EvaluacionFisicaProModule';
+import { PhysicalProWorkspace } from './PhysicalProWorkspace';
 import {
   AntidopingTueRecord,
   EvaluationTestRecord,
@@ -51,7 +51,7 @@ export const SportsScienceModules: React.FC<{ moduleId: string }> = ({ moduleId 
     return <ExerciseLibraryStudio />;
   }
   if (moduleId === 'evaluaciones') {
-    return <EvaluacionFisicaProModule />;
+    return <PhysicalProWorkspace />;
   }
   return <SportsScienceModulesInner moduleId={moduleId} />;
 };
