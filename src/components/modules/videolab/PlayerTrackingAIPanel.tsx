@@ -47,6 +47,17 @@ import { drawTacticalBroadcastSimFrame, exportVideoLabReportPDF } from '../../..
 import { formatTimecode } from '../../../lib/videoLabUtils';
 
 const TRACK_COLORS = ['#C83246', '#3B7DDD', '#2E8B6D', '#F59E0B', '#A855F7', '#22D3EE', '#F43F5E'];
+const TRACKING_WINDOWS = [
+  { seconds: 6, label: '6 segundos' },
+  { seconds: 15, label: '15 segundos' },
+  { seconds: 30, label: '30 segundos' },
+  { seconds: 60, label: '1 minuto' },
+  { seconds: 120, label: '2 minutos' },
+  { seconds: 300, label: '5 minutos' },
+  { seconds: 600, label: '10 minutos' },
+];
+const formatWindow = (seconds: number) =>
+  seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ''}`;
 
 const INDICATOR_OPTIONS: Array<{ id: TrackingIndicatorStyle; label: string }> = [
   { id: 'circle', label: 'Círculo' },
@@ -192,7 +203,7 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
     'trail',
   ]);
 
-  const [sampleFps, setSampleFps] = useState(4);
+  const [sampleFps, setSampleFps] = useState(2);
   const [durationWindowSec, setDurationWindowSec] = useState(6);
   const [isTrackingRun, setIsTrackingRun] = useState(false);
   const [runProgressPct, setRunProgressPct] = useState(0);
@@ -414,8 +425,9 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
     }
 
     const maxEndSec = Math.min(activeVideo.durationSec || startSec + durationWindowSec, startSec + durationWindowSec);
-    const stepSec = 1 / Math.max(2, Math.min(10, sampleFps));
+    const stepSec = 1 / Math.max(0.5, Math.min(8, sampleFps));
     const totalSteps = Math.max(1, Math.floor((maxEndSec - startSec) / stepSec));
+    const persistEverySteps = Math.max(1, Math.round(sampleFps * 5));
 
     if (videoEl) {
       await waitSeek(videoEl, startSec);
@@ -544,8 +556,8 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
             };
             st.lastKf = kf;
             st.accumulated.push(kf);
-            // Push live overlay updates every 2 frames so the user sees tracking follow smoothly
-            if (i % 2 === 0 || i === totalSteps) {
+            // Batch full workspace saves during long tracking windows.
+            if (i % persistEverySteps === 0 || i === totalSteps) {
               onUpdateTrack(tid, {
                 keyframes: [...st.accumulated],
                 updatedAtISO: new Date().toISOString(),
@@ -972,26 +984,26 @@ export const PlayerTrackingAIPanel: React.FC<PlayerTrackingAIPanelProps> = ({
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <label className="space-y-1">
-                <span className="text-[11px] text-slate-400">Frecuencia ({sampleFps} fps)</span>
+                <span className="text-[11px] text-slate-400">Muestras por segundo ({sampleFps} fps)</span>
                 <input
                   type="range"
-                  min={2}
-                  max={10}
+                  min={0.5}
+                  max={8}
+                  step={0.5}
                   value={sampleFps}
                   onChange={(e) => setSampleFps(Number(e.target.value))}
                   className="w-full accent-[#3B7DDD]"
                 />
+                <span className="text-[10px] text-slate-500">Menos muestras acelera sesiones largas. A esta frecuencia: aprox. {Math.ceil(durationWindowSec * sampleFps).toLocaleString()} fotogramas.</span>
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-slate-400">Ventana ({durationWindowSec}s)</span>
-                <input
-                  type="range"
-                  min={2}
-                  max={20}
-                  value={durationWindowSec}
+                <span className="text-[11px] text-slate-400">Duración del seguimiento</span>
+                <select value={durationWindowSec}
                   onChange={(e) => setDurationWindowSec(Number(e.target.value))}
-                  className="w-full accent-[#3B7DDD]"
-                />
+                  className="w-full rounded-lg border border-white/15 bg-[#0B0F17] px-2 py-2 text-xs text-white">
+                  {TRACKING_WINDOWS.map((window) => <option key={window.seconds} value={window.seconds}>{window.label}</option>)}
+                </select>
+                <span className="text-[10px] text-slate-500">Se detiene al terminar esta ventana o al llegar al final del video.</span>
               </label>
             </div>
 
