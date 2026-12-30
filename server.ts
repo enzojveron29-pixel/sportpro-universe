@@ -2345,7 +2345,7 @@ export async function createServer() {
         if (!actor || (!actor.isSuperadmin && actor.institutionId !== instId)) {
           res.status(403).json({ error: 'Iniciá sesión en esta institución para guardar el archivo.' }); return;
         }
-        if (!instId || !['chat', 'feed', 'enrollment'].includes(route)) {
+        if (!instId || !['chat', 'feed', 'enrollment', 'asset'].includes(route)) {
           res.status(400).json({ error: 'Destino de archivo inválido.' }); return;
         }
         const ext = path.extname(name).toLowerCase();
@@ -2365,7 +2365,18 @@ export async function createServer() {
                 : data.subarray(0, 4).toString('ascii') === 'RIFF' && data.subarray(8, 12).toString('ascii') === 'WEBP';
             if (!valid) throw new Error('El contenido no coincide con el formato de imagen declarado.');
           };
+        } else if (route === 'asset') {
+          const safeAssetMime = (mime.startsWith('image/') && mime !== 'image/svg+xml') ||
+            mime.startsWith('video/') || mime.startsWith('audio/') ||
+            ['application/pdf', 'application/octet-stream', 'model/gltf-binary', 'model/gltf+json', 'text/vtt'].includes(mime);
+          if (!safeAssetMime || BLOCKED_CHAT_EXT.has(ext) || Number(body.size) > 50 * 1024 * 1024) {
+            res.status(400).json({ error: 'Formato no permitido o archivo superior a 50 MB.' }); return;
+          }
+          finalExt = ext || (mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : mime === 'image/jpeg' ? '.jpg' : '.bin');
         } else {
+          if (Number(body.size) > CHAT_MAX_UPLOAD_BYTES) {
+            res.status(413).json({ error: 'El archivo supera el límite permitido de 15 MB.' }); return;
+          }
           const allowedExts = ALLOWED_CHAT_MIME_EXT[mime];
           if (BLOCKED_CHAT_EXT.has(ext) || !allowedExts || (ext && !allowedExts.includes(ext))) {
             res.status(400).json({ error: `Tipo de archivo no permitido (${mime || ext}).` }); return;
@@ -2375,7 +2386,7 @@ export async function createServer() {
         await completeSharedMedia({
           institutionId: instId, id, name, mime, size: Number(body.size), parts: Number(body.parts), validateData,
         });
-        const base = route === 'chat' ? '/api/chat/files' : route === 'feed' ? '/api/feed/files' : '/api/enrollment/logos';
+        const base = route === 'chat' ? '/api/chat/files' : route === 'feed' ? '/api/feed/files' : route === 'enrollment' ? '/api/enrollment/logos' : '/api/media/files';
         res.json({
           url: `${base}/${encodeURIComponent(instId)}/${encodeURIComponent(`${id}${finalExt}`)}`,
           name, mimeType: mime, sizeBytes: Number(body.size),
@@ -2398,6 +2409,21 @@ export async function createServer() {
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : 'No se pudieron eliminar los fragmentos.' });
     }
+  });
+
+  app.get('/api/media/files/:institutionId/:fileName', async (req: Request, res: Response) => {
+    const instId = getSafeId(String(req.params.institutionId || ''));
+    const fileName = path.basename(String(req.params.fileName || '')).replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!instId || !fileName) { res.status(400).json({ error: 'Parámetros inválidos.' }); return; }
+    try {
+      const stored = await readSharedMedia(instId, fileName);
+      if (!stored) { res.status(404).json({ error: 'Archivo multimedia no encontrado.' }); return; }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Type', stored.mime);
+      res.setHeader('Content-Length', stored.sizeBytes);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.send(stored.data);
+    } catch { res.status(503).json({ error: 'No se pudo recuperar el archivo desde Supabase.' }); }
   });
 
   app.post(

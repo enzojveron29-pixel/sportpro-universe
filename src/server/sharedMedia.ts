@@ -67,9 +67,9 @@ export async function completeSharedMedia(input: {
   parts: number;
   validateData?: (data: Buffer) => void;
 }): Promise<string> {
-  if (!UUID.test(input.id) || !Number.isInteger(input.size) || input.size < 1 || input.size > 15 * 1024 * 1024 ||
-      !Number.isInteger(input.parts) || input.parts !== Math.ceil(input.size / (512 * 1024)) || input.parts > 30) {
-    throw new Error('Archivo inválido o supera 15 MB.');
+  if (!UUID.test(input.id) || !Number.isInteger(input.size) || input.size < 1 || input.size > 50 * 1024 * 1024 ||
+      !Number.isInteger(input.parts) || input.parts !== Math.ceil(input.size / (512 * 1024)) || input.parts > 100) {
+    throw new Error('Archivo inválido o supera 50 MB.');
   }
   await ensureSharedMediaTable();
   const chunks = await database()`select part, data from sportpro_app.shared_media_upload_parts

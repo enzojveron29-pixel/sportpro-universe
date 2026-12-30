@@ -107,14 +107,15 @@ export async function uploadCloudFile(params: {
 
 export async function uploadSharedMediaFile(params: {
   institutionId: string;
-  route: 'chat' | 'feed' | 'enrollment';
+  route: 'chat' | 'feed' | 'enrollment' | 'asset';
   file: File;
   signal?: AbortSignal;
   onProgress?: (bytes: number, total: number) => void;
 }): Promise<string> {
   const { institutionId, route, file, signal, onProgress } = params;
   if (!institutionId) throw new Error('Falta la institución del archivo.');
-  if (file.size < 1 || file.size > 15 * 1024 * 1024) throw new Error('El archivo debe pesar hasta 15 MB.');
+  const maxBytes = route === 'asset' ? MAX_BYTES : 15 * 1024 * 1024;
+  if (file.size < 1 || file.size > maxBytes) throw new Error(`El archivo debe pesar hasta ${Math.round(maxBytes / 1024 / 1024)} MB.`);
   const token = await getAuthBearerToken();
   if (!token) throw new Error('Iniciá sesión para guardar archivos compartidos.');
   const id = crypto.randomUUID();
