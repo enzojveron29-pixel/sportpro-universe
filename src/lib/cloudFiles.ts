@@ -6,6 +6,7 @@ const PART_BYTES = 512 * 1024;
 const MAX_BYTES = 50 * 1024 * 1024;
 let provider: Promise<boolean> | undefined;
 let providerCheckedAt = 0;
+const cloudObjectUrls = new Map<string, string>();
 export function hasSupabaseFiles(forceRefresh = false): Promise<boolean> {
   if (forceRefresh || !provider || Date.now() - providerCheckedAt > 30_000) {
     providerCheckedAt = Date.now();
@@ -106,8 +107,14 @@ export async function uploadCloudFile(params: {
 
 // The object URL exists only in this browser session; persist the storage path instead.
 export async function cloudFileObjectUrl(path: string): Promise<string> {
-  if (path.startsWith(SUPABASE_PREFIX)) return URL.createObjectURL(await readSupabaseFile(path));
-  return URL.createObjectURL(await getBlob(ref(storage, path)));
+  const cached = cloudObjectUrls.get(path);
+  if (cached) return cached;
+  const blob = path.startsWith(SUPABASE_PREFIX)
+    ? await readSupabaseFile(path)
+    : await getBlob(ref(storage, path));
+  const url = URL.createObjectURL(blob);
+  cloudObjectUrls.set(path, url);
+  return url;
 }
 
 export async function deleteCloudFile(path: string): Promise<void> {
