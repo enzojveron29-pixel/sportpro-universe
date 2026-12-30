@@ -104,7 +104,7 @@ import {
 } from '../../lib/planningUtils';
 import { loadPlanningSnapshot } from '../../lib/trainingsUtils';
 import { loadTrainingLabStore } from '../../lib/trainingLabUtils';
-import { loadLocalMediaAssets, uploadPlanningMediaAsset } from '../../lib/planningMedia';
+import { loadLocalMediaAssets } from '../../lib/planningMedia';
 import { uploadSharedMediaFile } from '../../lib/cloudFiles';
 import {
   CategoryExercisesWindowTarget,

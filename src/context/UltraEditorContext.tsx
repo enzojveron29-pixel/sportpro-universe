@@ -64,6 +64,7 @@ import {
   saveUserVisualPrefsToFirestore,
 } from '../lib/userPersonalization';
 import { SYSTEM_MODULES } from '../data/catalog';
+import { uploadSharedMediaFile } from '../lib/cloudFiles';
 
 const STORAGE_PUBLISHED_KEY = 'sportpro_ultra_published_v3';
 const STORAGE_DRAFT_KEY = 'sportpro_ultra_draft_v3';
@@ -315,6 +316,7 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return { institutionId, items: typeof updater === 'function' ? updater(current) : updater };
     });
   }, [activeInstitution.id]);
+  const migratingMediaAssetsRef = useRef(new Set<string>());
 
   const [campaigns, setCampaigns] = useState<UltraNotificationCampaign[]>(() =>
     loadStorageJson<UltraNotificationCampaign[]>(STORAGE_CAMPAIGNS_KEY, [])
@@ -360,6 +362,39 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [backups]);
 
   useEffect(() => {
+    const legacyAssets = mediaLibrary.filter((asset) => asset.url.startsWith('data:image/') &&
+      !migratingMediaAssetsRef.current.has(`${activeInstitution.id}:${asset.id}`));
+    if (!legacyAssets.length) return;
+    const controller = new AbortController();
+    for (const asset of legacyAssets) migratingMediaAssetsRef.current.add(`${activeInstitution.id}:${asset.id}`);
+    void (async () => {
+      for (const asset of legacyAssets) {
+        if (controller.signal.aborted) return;
+        try {
+          const blob = await fetch(asset.url).then((response) => {
+            if (!response.ok) throw new Error('No se pudo leer una imagen antigua.');
+            return response.blob();
+          });
+          const file = new File([blob], asset.name || `media-${asset.id}.webp`, {
+            type: blob.type || asset.mimeType || 'image/webp',
+          });
+          const url = await uploadSharedMediaFile({
+            institutionId: activeInstitution.id, route: 'asset', file, signal: controller.signal,
+          });
+          if (controller.signal.aborted) return;
+          setMediaLibrary((current) => current.map((item) => item.id === asset.id && item.url === asset.url
+            ? { ...item, url, mimeType: file.type, sizeBytes: file.size }
+            : item));
+        } catch (error) {
+          sendQuickToast(error instanceof Error ? error.message : `No se pudo migrar ${asset.name}.`);
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [activeInstitution.id, mediaLibrary, sendQuickToast, setMediaLibrary]);
+
+  useEffect(() => {
+    if (mediaLibrary.some((asset) => asset.url.startsWith('data:image/'))) return;
     try {
       setCloudLocalItem(getInstitutionMediaKey(activeInstitution.id), JSON.stringify(mediaLibrary.slice(0, 80)));
     } catch {
