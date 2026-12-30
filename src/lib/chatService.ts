@@ -232,7 +232,8 @@ export function uploadChatFileWithProgress(
   const uploadViaExpressXhr = (): Promise<ChatAttachmentMeta> =>
     new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      activeCancel = () => xhr.abort();
+      let cancelled = false;
+      activeCancel = () => { cancelled = true; xhr.abort(); };
       xhr.open('POST', '/api/chat/upload');
       xhr.setRequestHeader('x-institution-id', institutionId);
       xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name));
@@ -280,6 +281,7 @@ export function uploadChatFileWithProgress(
       xhr.onerror = () => reject(new Error('Error de red al subir el archivo.'));
       xhr.onabort = () => reject(new Error('Envío cancelado por el usuario.'));
       void getAuthBearerToken().then((token) => {
+        if (cancelled) return;
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.send(file);
       }).catch(() => reject(new Error('No se pudo validar la sesión para subir el archivo.')));

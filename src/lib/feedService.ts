@@ -283,6 +283,7 @@ export function uploadFeedFileWithProgress(
 
   const runServerXhr = (): { promise: Promise<FeedMediaItem>; abort: () => void } => {
     let xhr: XMLHttpRequest | null = null;
+    let cancelled = false;
     const promise = new Promise<FeedMediaItem>((resolve, reject) => {
       xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/feed/upload');
@@ -330,11 +331,12 @@ export function uploadFeedFileWithProgress(
       xhr.onerror = () => reject(new Error('Error de red durante la subida.'));
       xhr.onabort = () => reject(new Error('Subida cancelada por el usuario.'));
       void getAuthBearerToken().then((token) => {
+        if (cancelled) return;
         if (token) xhr?.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr?.send(file);
       }).catch(() => reject(new Error('No se pudo validar la sesión para subir el medio.')));
     });
-    return { promise, abort: () => xhr?.abort() };
+    return { promise, abort: () => { cancelled = true; xhr?.abort(); } };
   };
 
   let activeCancel: () => void = () => {};
