@@ -40,8 +40,12 @@ export function advancePlayerMotion(previous: PlayerMotion | undefined, target: 
   let travelled = 0;
   let desiredYaw = target.yaw;
   if (target.playing) {
-    next.x = target.x; next.z = target.z;
-    travelled = distance;
+    // Follow the evaluated timeline smoothly instead of snapping to its latest
+    // frame. This also absorbs delayed React frames and stage transitions.
+    const follow = 1 - Math.exp(-14 * Math.max(0.001, dt));
+    next.x += dx * follow;
+    next.z += dz * follow;
+    travelled = Math.hypot(next.x - previous.x, next.z - previous.z);
     next.speed += (target.speed - next.speed) * (1 - Math.exp(-12 * dt));
   } else if (distance > 0.018) {
     desiredYaw = Math.atan2(dx, dz);

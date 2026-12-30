@@ -623,7 +623,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         lastTs = now;
         const p = propsRef.current;
         const timelineDelta = p.currentTimeSec - lastTimeline;
-        const seek = (!p.isPlaying && Math.abs(timelineDelta) > 0.00001) || timelineDelta < -0.001 || timelineDelta > 0.3;
+        const seek = (!p.isPlaying && Math.abs(timelineDelta) > 0.00001) || timelineDelta < -0.001 || (!p.isPlaying && timelineDelta > 0.3);
         lastTimeline = p.currentTimeSec;
 
         // 1. Keyboard Free-Flight Navigation
