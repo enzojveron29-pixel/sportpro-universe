@@ -975,6 +975,27 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
     [commitProject, currentTimeSec]
   );
 
+  const handleMovePlayerKeypoint = useCallback(
+    (playerId: string, keypointId: string, nx: number, nz: number) => {
+      commitProject((prev) => ({
+        ...prev,
+        players: prev.players.map((player) => {
+          if (player.id !== playerId) return player;
+          const keypoints = (player.keypoints || []).map((keypoint) =>
+            keypoint.id === keypointId ? { ...keypoint, x: nx, z: nz } : keypoint
+          );
+          const moved = keypoints.find((keypoint) => keypoint.id === keypointId);
+          return {
+            ...player,
+            ...(moved && moved.timeSec <= 0.35 ? { x: nx, z: nz } : {}),
+            keypoints,
+          };
+        }),
+      }), false);
+    },
+    [commitProject]
+  );
+
   const handleMoveBall = useCallback(
     (ballId: string, nx: number, nz: number) => {
       commitProject(
@@ -1617,6 +1638,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
             readOnly={readOnly}
             onSelectEntity={handleSelectEntity}
             onMovePlayer={handleMovePlayer}
+            onMovePlayerKeypoint={handleMovePlayerKeypoint}
             onMoveBall={handleMoveBall}
             onMoveObject={handleMoveObject}
             onPlacePlayer={handlePlacePlayer}
@@ -1637,6 +1659,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
             readOnly={readOnly}
             onSelectEntity={handleSelectEntity}
             onMovePlayer={handleMovePlayer}
+            onMovePlayerKeypoint={handleMovePlayerKeypoint}
             onMoveBall={handleMoveBall}
             onMoveObject={handleMoveObject}
             onPlacePlayer={handlePlacePlayer}

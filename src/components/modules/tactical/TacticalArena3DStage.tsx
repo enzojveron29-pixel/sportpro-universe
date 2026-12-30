@@ -84,6 +84,7 @@ interface TacticalArena3DStageProps {
   readOnly?: boolean;
   onSelectEntity: (entity: SelectedEntityRef | null) => void;
   onMovePlayer: (playerId: string, nx: number, nz: number) => void;
+  onMovePlayerKeypoint: (playerId: string, keypointId: string, nx: number, nz: number) => void;
   onMoveBall: (ballId: string, nx: number, nz: number) => void;
   onMoveObject: (objId: string, nx: number, nz: number) => void;
   onPlacePlayer: (team: 'A' | 'B', nx: number, nz: number) => void;
@@ -201,8 +202,10 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
 
     // Drag / drawing state
     const pointerActionRef = useRef<{
-      mode: 'idle' | 'drag-entity' | 'draw-shape';
+      mode: 'idle' | 'drag-entity' | 'drag-keypoint' | 'draw-shape';
       entity?: SelectedEntityRef;
+      playerId?: string;
+      keypointId?: string;
       startPct?: { x: number; z: number };
       freePts?: Array<{ x: number; z: number }>;
     }>({ mode: 'idle' });
@@ -468,6 +471,24 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         updatePointerNdc(ev);
         raycaster.setFromCamera(pointerNdc, camera);
 
+        if (!p.readOnly && (p.activeTool === 'select' || p.activeTool === 'move')) {
+          const keypointHit = raycaster.intersectObjects(overlaysGroupRef.current?.children || [], true)
+            .find((hit) => hit.object.userData.tacticalKeypointRef);
+          const keypointRef = keypointHit?.object.userData.tacticalKeypointRef as
+            | { playerId: string; keypointId: string }
+            | undefined;
+          if (keypointRef) {
+            p.onSelectEntity({ type: 'player', id: keypointRef.playerId });
+            pointerActionRef.current = {
+              mode: 'drag-keypoint',
+              playerId: keypointRef.playerId,
+              keypointId: keypointRef.keypointId,
+            };
+            controls.enabled = false;
+            return;
+          }
+        }
+
         const hits = raycaster.intersectObjects(entitiesGroup.children, true);
         const hitEntity = hits.length > 0 ? findEntityInHit(hits[0].object) : null;
 
@@ -543,6 +564,8 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
           if (act.entity.type === 'player') propsRef.current.onMovePlayer(act.entity.id, pct.x, pct.z);
           else if (act.entity.type === 'ball') propsRef.current.onMoveBall(act.entity.id, pct.x, pct.z);
           else if (act.entity.type === 'object') propsRef.current.onMoveObject(act.entity.id, pct.x, pct.z);
+        } else if (act.mode === 'drag-keypoint' && act.playerId && act.keypointId) {
+          propsRef.current.onMovePlayerKeypoint(act.playerId, act.keypointId, pct.x, pct.z);
         } else if (act.mode === 'draw-shape' && act.freePts) {
           const last = act.freePts[act.freePts.length - 1];
           if (Math.hypot(pct.x - last.x, pct.z - last.z) > 1.2) {
@@ -974,6 +997,7 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         z: p.z,
         kps: p.keypoints,
       })),
+      selectedPlayerId: props.selectedEntity?.type === 'player' ? props.selectedEntity.id : null,
       ballKps: props.project.balls.map((b) => ({ id: b.id, vis: b.visible, kps: b.keypoints })),
     });
 
@@ -986,9 +1010,26 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       }
       const spec = SPORT_FIELD_SPECS[props.project.sportId] || SPORT_FIELD_SPECS.futbol;
       const g = buildTacticalOverlaysGroup(props.project, spec);
+      if (!props.readOnly && props.selectedEntity?.type === 'player' && props.project.layers.trajectories) {
+        const selectedPlayer = props.project.players.find((player) => player.id === props.selectedEntity?.id);
+        if (selectedPlayer?.visible) {
+          for (const keypoint of (selectedPlayer.keypoints || []).slice(1)) {
+            const meters = fieldPercentToMeters(keypoint.x, keypoint.z, props.project.sportId);
+            const handle = new THREE.Mesh(
+              new THREE.SphereGeometry(0.42, 14, 10),
+              new THREE.MeshBasicMaterial({ color: '#f8fafc', depthTest: false })
+            );
+            handle.name = `tactical-keypoint-handle-${selectedPlayer.id}-${keypoint.id}`;
+            handle.position.set(meters.xM, 0.42, meters.zM);
+            handle.renderOrder = 40;
+            handle.userData.tacticalKeypointRef = { playerId: selectedPlayer.id, keypointId: keypoint.id };
+            g.add(handle);
+          }
+        }
+      }
       scene.add(g);
       overlaysGroupRef.current = g;
-    }, [overlaysKey]);
+    }, [overlaysKey, props.readOnly]);
 
     return (
       <div className="relative w-full h-full">

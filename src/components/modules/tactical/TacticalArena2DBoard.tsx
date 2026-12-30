@@ -17,6 +17,7 @@ interface TacticalArena2DBoardProps {
   readOnly?: boolean;
   onSelectEntity: (entity: SelectedEntityRef | null) => void;
   onMovePlayer: (playerId: string, nx: number, nz: number) => void;
+  onMovePlayerKeypoint: (playerId: string, keypointId: string, nx: number, nz: number) => void;
   onMoveBall: (ballId: string, nx: number, nz: number) => void;
   onMoveObject: (objId: string, nx: number, nz: number) => void;
   onPlacePlayer: (team: 'A' | 'B', nx: number, nz: number) => void;
@@ -41,6 +42,7 @@ export const TacticalArena2DBoard: React.FC<TacticalArena2DBoardProps> = ({
   readOnly,
   onSelectEntity,
   onMovePlayer,
+  onMovePlayerKeypoint,
   onMoveBall,
   onMoveObject,
   onPlacePlayer,
@@ -52,6 +54,7 @@ export const TacticalArena2DBoard: React.FC<TacticalArena2DBoardProps> = ({
 }) => {
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<SelectedEntityRef | null>(null);
+  const [draggingKeypoint, setDraggingKeypoint] = useState<{ playerId: string; keypointId: string } | null>(null);
   const [draftPoints, setDraftPoints] = useState<Array<{ x: number; z: number }>>([]);
 
   const spec = SPORT_FIELD_SPECS[project.sportId] || SPORT_FIELD_SPECS.futbol;
@@ -105,6 +108,10 @@ export const TacticalArena2DBoard: React.FC<TacticalArena2DBoardProps> = ({
   const handleBoardPointerMove = (ev: React.PointerEvent<HTMLDivElement>) => {
     if (readOnly) return;
     const pt = getPct(ev);
+    if (draggingKeypoint) {
+      onMovePlayerKeypoint(draggingKeypoint.playerId, draggingKeypoint.keypointId, pt.x, pt.z);
+      return;
+    }
     if (dragging) {
       if (dragging.type === 'player') onMovePlayer(dragging.id, pt.x, pt.z);
       else if (dragging.type === 'ball') onMoveBall(dragging.id, pt.x, pt.z);
@@ -124,6 +131,10 @@ export const TacticalArena2DBoard: React.FC<TacticalArena2DBoardProps> = ({
   };
 
   const handleBoardPointerUp = () => {
+    if (draggingKeypoint) {
+      setDraggingKeypoint(null);
+      return;
+    }
     if (dragging) {
       setDragging(null);
       return;
@@ -265,14 +276,35 @@ export const TacticalArena2DBoard: React.FC<TacticalArena2DBoardProps> = ({
                   .map((k, idx) => `${idx === 0 ? 'M' : 'L'} ${k.x} ${k.z}`)
                   .join(' ');
                 return (
-                  <path
-                    key={`traj_${pl.id}`}
-                    d={d}
-                    stroke={pl.team === 'A' ? '#3B7DDD' : pl.team === 'B' ? '#C83246' : '#C68A32'}
-                    strokeWidth={0.55}
-                    strokeDasharray="1.4 1"
-                    strokeOpacity={0.8}
-                  />
+                  <g key={`traj_${pl.id}`}>
+                    <path
+                      d={d}
+                      stroke={pl.team === 'A' ? '#3B7DDD' : pl.team === 'B' ? '#C83246' : '#C68A32'}
+                      strokeWidth={0.55}
+                      strokeDasharray="1.4 1"
+                      strokeOpacity={0.8}
+                    />
+                    {selectedEntity?.type === 'player' && selectedEntity.id === pl.id &&
+                      [...pl.keypoints].sort((a, b) => a.timeSec - b.timeSec).slice(1).map((keypoint) => (
+                        <circle
+                          key={`traj-handle-${keypoint.id}`}
+                          cx={keypoint.x}
+                          cy={keypoint.z}
+                          r={1.25}
+                          fill="#f8fafc"
+                          stroke={pl.team === 'A' ? '#3B7DDD' : pl.team === 'B' ? '#C83246' : '#C68A32'}
+                          strokeWidth={0.6}
+                          className="cursor-move"
+                          onPointerDown={(event) => {
+                            if (readOnly) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setDraggingKeypoint({ playerId: pl.id, keypointId: keypoint.id });
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                          }}
+                        />
+                      ))}
+                  </g>
                 );
               })}
               {project.balls.map((b) => {
