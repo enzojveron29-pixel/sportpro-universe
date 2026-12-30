@@ -293,7 +293,7 @@ export const VideoLabLibraryView: React.FC<VideoLabLibraryViewProps> = ({
         setUploading(false);
         setUploadModalOpen(false);
         resetUploadForm();
-        onNotify(uploaded.storageMode === 'supabase' ? `Video "${asset.title}" guardado en Supabase.` : `Video "${asset.title}" guardado en este dispositivo.`);
+        onNotify(`Video "${asset.title}" guardado en la nube.`);
       } catch (err) {
         setUploading(false);
         setUploadError(err instanceof Error ? err.message : 'Error al subir el video.');

@@ -1,0 +1,54 @@
+{
+  "name": "sportpro-universe-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SPORTPRO UNIVERSE conectado a la nube",
+  "author": "SPORTPRO UNIVERSE",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node build-windows-icon.mjs",
+    "build:win": "npm run icon && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "png-to-ico": "3.0.2",
+    "pngjs": "^7.0.0"
+  },
+  "build": {
+    "appId": "com.sportpro.universe.desktop",
+    "productName": "SPORTPRO UNIVERSE",
+    "artifactName": "SPORTPRO-UNIVERSE-Windows-${version}-Setup.${ext}",
+    "directories": {
+      "output": "../release/windows",
+      "buildResources": "../build/windows"
+    },
+    "files": [
+      "main.cjs"
+    ],
+    "win": {
+      "icon": "../build/windows/sportpro.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SPORTPRO UNIVERSE"
+    }
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true,
+    "electron@45.8.3": true
+  }
+}

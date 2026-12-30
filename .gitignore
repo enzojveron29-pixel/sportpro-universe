@@ -15,4 +15,16 @@ coverage/
 .videolab_tmp/
 .videolab_uploads/
 dev-dist/
+release/
+build/windows/
+desktop/node_modules/
+desktop/npm-debug.log*
+android/local.properties
+android/.gradle/
+android/**/build/
+android/**/keystore.properties
+android/*.keystore
+android/*.jks
+android/*.apk
+android/*.aab
 .vercel/

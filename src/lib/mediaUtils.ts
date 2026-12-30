@@ -39,18 +39,6 @@ function openMediaDb(): Promise<IDBDatabase> {
   });
 }
 
-async function saveLocalBlob(id: string, blob: Blob): Promise<void> {
-  const db = await openMediaDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(MEDIA_STORE, 'readwrite');
-    tx.objectStore(MEDIA_STORE).put(blob, id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error('No se pudo guardar el archivo en este dispositivo.'));
-    tx.onabort = () => reject(tx.error || new Error('No se pudo guardar el archivo en este dispositivo.'));
-  });
-  db.close();
-}
-
 async function readLocalBlob(id: string): Promise<Blob | null> {
   const db = await openMediaDb();
   const blob = await new Promise<Blob | null>((resolve, reject) => {
@@ -75,11 +63,6 @@ export async function resolveMediaAttachmentUrl(item: MediaAttachment): Promise<
   return url;
 }
 
-async function persistLocalMedia(file: File, id: string): Promise<string> {
-  await saveLocalBlob(id, file);
-  return URL.createObjectURL(file);
-}
-
 export function formatFileSize(bytes: number): string {
   if (!bytes || bytes <= 0) return 'Enlace externo';
   if (bytes < 1024) return `${bytes} B`;
@@ -100,89 +83,27 @@ export function detectMediaKind(mimeType: string, name: string): MediaKind {
   return 'image';
 }
 
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function compressImageDataUrl(rawDataUrl: string, maxDim = 1280): Promise<string> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const w = img.width;
-      const h = img.height;
-      if (w <= maxDim && h <= maxDim) {
-        resolve(rawDataUrl);
-        return;
-      }
-      const scale = maxDim / Math.max(w, h);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
-  });
-}
-
 export async function fileToMediaAttachment(file: File): Promise<MediaAttachment> {
   const kind = detectMediaKind(file.type, file.name);
   const nowISO = new Date().toISOString();
   const id = `med_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
   const cloud = getCloudState();
-  if (cloud && !cloud.loading && !cloud.error) {
-    try {
-      const storagePath = await uploadCloudFile({
-        institutionId: cloud.institutionId,
-        area: 'media_attachments',
-        file,
-        name: file.name,
-      });
-      return {
-        id, name: file.name, kind,
-        mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
-        dataUrl: URL.createObjectURL(file), sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
-        ephemeral: true, storagePath,
-      };
-    } catch (error) {
-      const localBlobId = crypto.randomUUID();
-      const dataUrl = await persistLocalMedia(file, localBlobId);
-      return {
-        id, name: file.name, kind,
-        mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
-        dataUrl, sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
-        ephemeral: true, localBlobId, syncStatus: 'local-only',
-        syncError: error instanceof Error ? error.message : 'No se pudo subir a la nube.',
-      };
-    }
+  if (!cloud || cloud.loading || cloud.error) {
+    throw new Error('La nube no está conectada. El archivo no se guardó; conectá la institución y volvé a intentar.');
   }
 
-  if (file.size <= 350 * 1024 && kind !== 'video') {
-    return {
-      id, name: file.name, kind,
-      mimeType: file.type || (kind === 'gif' ? 'image/gif' : 'image/jpeg'),
-      dataUrl: await readAsDataUrl(file), sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
-    };
-  }
-  const localBlobId = crypto.randomUUID();
-  const dataUrl = await persistLocalMedia(file, localBlobId);
+  const storagePath = await uploadCloudFile({
+    institutionId: cloud.institutionId,
+    area: 'media_attachments',
+    file,
+    name: file.name,
+  });
   return {
     id, name: file.name, kind,
     mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
-    dataUrl, sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
-    ephemeral: true, localBlobId, syncStatus: 'local-only', syncError: 'La nube aún no está conectada.',
+    dataUrl: URL.createObjectURL(file), sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
+    ephemeral: true, storagePath,
   };
 }
 

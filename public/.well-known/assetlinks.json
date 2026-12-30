@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sportpro.universe",
+      "sha256_cert_fingerprints": [
+        "6C:DC:93:22:E6:F4:F4:89:90:B8:C9:8B:A3:FA:D8:80:30:3E:F5:DD:53:08:EB:E5:5C:3E:E2:D5:D7:24:A0:D4"
+      ]
+    }
+  }
+]

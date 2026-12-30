@@ -1,5 +1,5 @@
 import { setCloudLocalItem } from './cloudLocalWrite';
-import { cloudFileObjectUrl, hasSupabaseFiles, uploadCloudFile } from './cloudFiles';
+import { cloudFileObjectUrl, uploadCloudFile } from './cloudFiles';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -67,22 +67,6 @@ function openVideoBlobDB(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
-}
-
-export async function saveVideoBlobLocal(key: string, file: Blob): Promise<void> {
-  if (typeof indexedDB === 'undefined') throw new Error('Este navegador no permite guardar videos en el dispositivo.');
-  try {
-    const db = await openVideoBlobDB();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).put(file, key);
-      tx.oncomplete = () => { db.close(); resolve(); };
-      tx.onerror = () => { db.close(); reject(tx.error); };
-      tx.onabort = () => { db.close(); reject(tx.error); };
-    });
-  } catch {
-    throw new Error('No se pudo guardar el video en el dispositivo. Revisá el espacio disponible y los permisos del navegador.');
-  }
 }
 
 export async function getVideoBlobUrlLocal(key: string): Promise<string | null> {
@@ -216,25 +200,14 @@ export async function uploadVideoChunked(params: {
   signal?: AbortSignal;
   onProgress?: (pct: number, uploadedBytes: number, totalBytes: number) => void;
 }): Promise<{
-  storageMode: 'indexeddb' | 'supabase';
-  localMediaKey?: string;
+  storageMode: 'firebase' | 'supabase';
   storagePath?: string;
 }> {
   const { file, institutionId, signal, onProgress } = params;
   if (signal?.aborted) throw new Error('Carga cancelada.');
-  if (await hasSupabaseFiles(true)) {
-    const storagePath = await uploadCloudFile({ institutionId, area: 'videolab', file, name: file.name, signal,
-      onProgress: (bytes, total) => onProgress?.(Math.round(bytes * 100 / total), bytes, total) });
-    return { storageMode: 'supabase', storagePath };
-  }
-  const localMediaKey = `vblob_${institutionId}_${crypto.randomUUID()}`;
-  await saveVideoBlobLocal(localMediaKey, file);
-  if (signal?.aborted) {
-    await deleteVideoBlobLocal(localMediaKey);
-    throw new Error('Carga cancelada.');
-  }
-  onProgress?.(100, file.size, file.size);
-  return { storageMode: 'indexeddb', localMediaKey };
+  const storagePath = await uploadCloudFile({ institutionId, area: 'videolab', file, name: file.name, signal,
+    onProgress: (bytes, total) => onProgress?.(Math.round(bytes * 100 / total), bytes, total) });
+  return { storageMode: storagePath.startsWith('supabase://') ? 'supabase' : 'firebase', storagePath };
 }
 
 export async function updateServerVideoVisibility(

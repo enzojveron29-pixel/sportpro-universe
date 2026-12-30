@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "sportpro-universe",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/run-local.mjs",
@@ -11,6 +11,9 @@
     "registration:check": "node --import tsx scripts/check-registration-integration.mjs",
     "start": "tsx server.ts",
     "build": "vite build",
+    "desktop:dev": "npm --prefix desktop run start",
+    "desktop:build:win": "npm --prefix desktop run build:win",
+    "android:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "node node_modules/typescript/bin/tsc --noEmit"
