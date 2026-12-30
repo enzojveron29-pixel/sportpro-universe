@@ -910,6 +910,9 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
       objectMeshesRef.current.clear();
 
       const spec = SPORT_FIELD_SPECS[props.project.sportId] || SPORT_FIELD_SPECS.futbol;
+      const liveProps = propsRef.current;
+      const initialTime = liveProps.isPlaying ? 0 : liveProps.currentTimeSec;
+      const initialEvaluation = evaluateSimulationAtTime(liveProps.project, initialTime);
 
       // Players
       for (const pl of props.project.players) {
@@ -918,9 +921,21 @@ export const TacticalArena3DStage = forwardRef<TacticalArena3DHandle, TacticalAr
         const rig = usesFootballHumanoid && footballAssetState === 'ready'
           ? createFootballHumanoid(pl, uniform, tex.shadow) || createArticulatedPlayerRig(pl, uniform, tex.shadow)
           : createArticulatedPlayerRig(pl, uniform, tex.shadow);
-        const m = fieldPercentToMeters(pl.x, pl.z, props.project.sportId);
+        const initial = initialEvaluation.players[pl.id];
+        const initialX = initial?.x ?? pl.x;
+        const initialZ = initial?.z ?? pl.z;
+        const m = fieldPercentToMeters(initialX, initialZ, props.project.sportId);
         rig.root.position.set(m.xM, 0, m.zM);
-        rig.root.rotation.y = (pl.yawDeg * Math.PI) / 180;
+        const initialYaw = initial?.yawRad ?? (pl.yawDeg * Math.PI) / 180;
+        rig.root.rotation.y = initialYaw;
+        playerMotionRef.current.set(pl.id, {
+          x: m.xM,
+          z: m.zM,
+          yaw: initialYaw,
+          phase: 0,
+          speed: 0,
+          resting: 0,
+        });
         container.add(rig.root);
         playerRigsRef.current.set(pl.id, rig);
       }
