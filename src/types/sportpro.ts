@@ -108,6 +108,7 @@ export interface UserProfile {
   uid: string;
   officialId: string;
   displayName: string;
+  username?: string;
   email: string;
   phone?: string;
   dni?: string;

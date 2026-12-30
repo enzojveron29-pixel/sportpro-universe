@@ -13031,6 +13031,7 @@ export async function createServer() {
     institutionMode: 'join' | 'create';
     newInstitution?: Record<string, unknown>;
     fullName: string;
+    username?: string;
     dni: string;
     email: string;
     firebaseUid?: string;
@@ -13330,6 +13331,7 @@ export async function createServer() {
       institutionMode: rec.institutionMode,
       newInstitution: rec.newInstitution,
       fullName: rec.fullName,
+      username: rec.username,
       dni: rec.dni,
       email: rec.email,
       firebaseUid: rec.firebaseUid,
@@ -14221,6 +14223,7 @@ export async function createServer() {
       }
       const body = (req.body || {}) as {
         fullName?: string;
+        username?: string;
         dni?: string;
         email?: string;
         phone?: string;
@@ -14469,6 +14472,19 @@ export async function createServer() {
         officialId = `USR-${Math.floor(2000 + Math.random() * 7999)}`;
       }
 
+      const username = String(body.username || '').trim().toLowerCase();
+      if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
+        res.status(400).json({ error: 'El usuario debe tener entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo.' });
+        return;
+      }
+      const usernameTaken = Array.from(registrationsMap.values()).some(
+        (registered) => registered.id !== correction?.id && (registered.username || '').toLowerCase() === username
+      );
+      if (usernameTaken) {
+        res.status(409).json({ error: 'Ese nombre de usuario ya está ocupado.' });
+        return;
+      }
+
       const record: ServerRegistrationRecord = {
         id: correction?.id || `reg_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`,
         officialId: correction?.officialId || officialId,
@@ -14478,6 +14494,7 @@ export async function createServer() {
         institutionMode: requestedMode,
         newInstitution: requestedMode === 'create' ? body.newInstitution : undefined,
         fullName,
+        username,
         dni,
         email,
         firebaseUid: identity.uid,
@@ -14543,6 +14560,7 @@ export async function createServer() {
     const matched = Array.from(registrationsMap.values()).sort((a, b) => b.createdAtISO.localeCompare(a.createdAtISO)).find(
       (r) =>
         r.email.toLowerCase() === identifier ||
+        (r.username || '').toLowerCase() === identifier ||
         r.dni.toLowerCase() === identifier ||
         r.officialId.toLowerCase() === identifier
     );
@@ -14601,6 +14619,36 @@ export async function createServer() {
       keepSignedIn,
       registration: sanitizeRegistrationPublic(matched),
     });
+  });
+
+  app.post('/api/auth/profile/username', async (req: Request, res: Response) => {
+    const username = String(req.body?.username || '').trim().toLowerCase();
+    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
+      res.status(400).json({ error: 'El usuario debe tener entre 3 y 30 caracteres válidos.' });
+      return;
+    }
+    const authHeader = String(req.headers.authorization || '');
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const cookieToken = parseCookieValue(req, AUTH_SESSION_COOKIE_NAME) || '';
+    const member = verifyMemberSessionToken(bearer || cookieToken);
+    const firebase = !member && bearer ? await verifyFirebaseIdToken(bearer) : null;
+    const record = member
+      ? registrationsMap.get(member.sub)
+      : firebase?.uid
+        ? Array.from(registrationsMap.values()).find((entry) => entry.firebaseUid === firebase.uid)
+        : undefined;
+    if (!record) {
+      res.status(401).json({ error: 'Iniciá sesión para cambiar tu nombre de usuario.' });
+      return;
+    }
+    if (Array.from(registrationsMap.values()).some((entry) => entry.id !== record.id && (entry.username || '').toLowerCase() === username)) {
+      res.status(409).json({ error: 'Ese nombre de usuario ya está ocupado.' });
+      return;
+    }
+    record.username = username;
+    record.updatedAtISO = new Date().toISOString();
+    persistRegistrationsStore();
+    res.json({ username });
   });
 
   app.post('/api/auth/check-approval', async (req: Request, res: Response) => {

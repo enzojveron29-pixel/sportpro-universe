@@ -252,6 +252,7 @@ export const StandaloneLoginView: React.FC = () => {
 
   // Guided Register / Institution Link State
   const [regName, setRegName] = useState('');
+  const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [showRegPassword, setShowRegPassword] = useState(false);
@@ -891,6 +892,7 @@ export const StandaloneLoginView: React.FC = () => {
       const chosenProf = availableProfessors.find((p) => p.id === regAssignedProfessorId);
       const result = await registerAccount({
         displayName: regName.trim(),
+        username: regUsername.trim().toLowerCase(),
         email: regEmail.trim(),
         password: regPassword,
         dni: regDni.trim(),
@@ -1996,6 +1998,18 @@ export const StandaloneLoginView: React.FC = () => {
                           value={regName}
                           onChange={(e) => setRegName(e.target.value)}
                           placeholder="Nombre y Apellido *"
+                          className="px-3 py-2 rounded-xl bg-[#0B0E14] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-rose-500"
+                        />
+                        <input
+                          type="text"
+                          required
+                          minLength={3}
+                          maxLength={30}
+                          pattern="[a-zA-Z0-9_.-]{3,30}"
+                          value={regUsername}
+                          onChange={(e) => setRegUsername(e.target.value.replace(/[^a-zA-Z0-9_.-]/g, '').toLowerCase())}
+                          placeholder="Nombre de usuario para iniciar sesión *"
+                          autoComplete="username"
                           className="px-3 py-2 rounded-xl bg-[#0B0E14] border border-white/[0.1] text-xs text-white focus:outline-none focus:border-rose-500"
                         />
                         <input

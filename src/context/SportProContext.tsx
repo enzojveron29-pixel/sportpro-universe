@@ -345,6 +345,7 @@ interface SportProContextValue {
   ) => void;
   registerAccount: (payload: {
     displayName: string;
+    username: string;
     email: string;
     password?: string;
     dni: string;
@@ -397,7 +398,7 @@ interface SportProContextValue {
   dismissPendingApprovalAlert: () => void;
   refreshPendingRegistrationsCount: () => Promise<void>;
   sendPasswordRecovery: (email: string) => Promise<void>;
-  updateUserProfile: (patch: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'avatarUrl'>>) => Promise<void>;
+  updateUserProfile: (patch: Partial<Pick<UserProfile, 'displayName' | 'username' | 'phone' | 'avatarUrl'>>) => Promise<void>;
   logout: () => Promise<void>;
   purgeInMemoryContextData: () => void;
   postLoginFeeAlertOpen: boolean;
@@ -2973,6 +2974,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         uid: reg.id,
         officialId: reg.officialId,
         displayName: reg.fullName,
+        username: reg.username,
         email: reg.email,
         phone: reg.phone,
         dni: reg.dni,
@@ -3044,6 +3046,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const registerAccount = useCallback(
     async (payload: {
       displayName: string;
+      username: string;
       email: string;
       password?: string;
       dni: string;
@@ -3160,6 +3163,7 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${registrationToken}` },
         body: JSON.stringify({
           fullName: payload.displayName.trim(),
+          username: payload.username.trim().toLowerCase(),
           dni: payload.dni.trim(),
           email: payload.email.trim(),
           phone: payload.phone.trim(),
@@ -3236,12 +3240,32 @@ export const SportProProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const updateUserProfile = useCallback(
-    async (patch: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'avatarUrl'>>) => {
+    async (patch: Partial<Pick<UserProfile, 'displayName' | 'username' | 'phone' | 'avatarUrl'>>) => {
+      if (patch.username !== undefined) {
+        const username = patch.username.trim().toLowerCase();
+        if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
+          throw new Error('El usuario debe tener entre 3 y 30 caracteres válidos.');
+        }
+        const token = await getAuthBearerToken();
+        const response = await fetch('/api/auth/profile/username', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ username }),
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string; username?: string };
+        if (!response.ok) throw new Error(result.error || 'No se pudo actualizar el nombre de usuario.');
+        patch = { ...patch, username: result.username || username };
+      }
       setUser((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
           ...(patch.displayName !== undefined ? { displayName: patch.displayName.trim() || prev.displayName } : {}),
+          ...(patch.username !== undefined ? { username: patch.username.trim().toLowerCase() } : {}),
           ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
           ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
         };

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Camera,
@@ -27,7 +27,7 @@ interface ChatUserProfileModalProps {
   prefs: ChatUserPrefs;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onSaveProfile: (patch: Partial<Pick<UserProfile, 'displayName' | 'phone' | 'avatarUrl'>>) => Promise<void>;
+  onSaveProfile: (patch: Partial<Pick<UserProfile, 'displayName' | 'username' | 'phone' | 'avatarUrl'>>) => Promise<void>;
   onUpdatePrefs: (patch: Partial<ChatUserPrefs>) => void;
   onLogout: () => Promise<void>;
 }
@@ -54,6 +54,7 @@ export const ChatUserProfileModal: React.FC<ChatUserProfileModalProps> = ({
   onLogout,
 }) => {
   const [displayName, setDisplayName] = useState(user.displayName);
+  const [username, setUsername] = useState(user.username ?? '');
   const [phone, setPhone] = useState(user.phone ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [saving, setSaving] = useState(false);
@@ -61,6 +62,14 @@ export const ChatUserProfileModal: React.FC<ChatUserProfileModalProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDisplayName(user.displayName);
+    setUsername(user.username ?? '');
+    setPhone(user.phone ?? '');
+    setAvatarUrl(user.avatarUrl ?? '');
+  }, [open, user.displayName, user.username, user.phone, user.avatarUrl]);
 
   if (!open) return null;
 
@@ -89,11 +98,17 @@ export const ChatUserProfileModal: React.FC<ChatUserProfileModalProps> = ({
       setErrorMsg('El nombre no puede estar vacío.');
       return;
     }
+    const cleanUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9_.-]{3,30}$/.test(cleanUsername)) {
+      setErrorMsg('El usuario debe tener entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo.');
+      return;
+    }
     setSaving(true);
     setErrorMsg(null);
     try {
       await onSaveProfile({
         displayName: displayName.trim(),
+        username: cleanUsername,
         phone: phone.trim(),
         avatarUrl,
       });
@@ -218,6 +233,21 @@ export const ChatUserProfileModal: React.FC<ChatUserProfileModalProps> = ({
               Información personal permitida
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                  Nombre de usuario para iniciar sesión
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  minLength={3}
+                  maxLength={30}
+                  autoComplete="username"
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.-]/g, ''))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700"
+                />
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">También podés ingresar con tu correo o DNI.</p>
+              </div>
               <div>
                 <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                   Nombre y apellido

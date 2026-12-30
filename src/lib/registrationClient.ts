@@ -20,6 +20,7 @@ export interface ServerRegistrationItem {
   institutionMode: 'join' | 'create';
   newInstitution?: Record<string, unknown>;
   fullName: string;
+  username?: string;
   dni: string;
   email: string;
   firebaseUid?: string;

@@ -2195,6 +2195,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                   const ev = evaluatedNow.players[selectedPlayer.id];
                                   const nx = ev ? ev.x : selectedPlayer.x;
                                   const nz = ev ? ev.z : selectedPlayer.z;
+                                  const destinationX = nx <= 90 ? Math.min(98, nx + 8) : Math.max(2, nx - 8);
                                   commitProject((prev) => ({
                                     ...prev,
                                     players: prev.players.map((p) =>
@@ -2206,7 +2207,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                               {
                                                 id: `kp_${Date.now().toString(36)}`,
                                                 timeSec: Number(nextTimeSec.toFixed(1)),
-                                                x: nx,
+                                                x: destinationX,
                                                 z: nz,
                                                 action: newKeypointAction,
                                               },
