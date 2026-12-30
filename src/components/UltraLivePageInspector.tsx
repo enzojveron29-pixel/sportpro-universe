@@ -44,6 +44,7 @@ import {
   UltraVisualConfig,
 } from '../types/ultraEditor';
 import { ULTRA_ICON_NAMES } from './AreaIcons';
+import { uploadSharedMediaFile } from '../lib/cloudFiles';
 
 interface DomSnapshot {
   color: string;
@@ -236,7 +237,7 @@ function applyOverrideToDom(el: HTMLElement, ov: UltraElementOverride) {
   }
 }
 
-async function fileToWebpDataUrl(file: File): Promise<string> {
+async function fileToWebpBlob(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -249,11 +250,11 @@ async function fileToWebpDataUrl(file: File): Promise<string> {
         canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(String(reader.result));
+          reject(new Error('No se pudo preparar la imagen.'));
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/webp', 0.85));
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo convertir la imagen a WebP.')), 'image/webp', 0.85);
       };
       img.onerror = () => resolve(String(reader.result));
       img.src = String(reader.result);
@@ -666,22 +667,28 @@ export const UltraLivePageInspector: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const dataUrl = await fileToWebpDataUrl(file);
-    addMediaAsset({
-      folder: 'Edición en Vivo',
-      name: file.name,
-      url: dataUrl,
-      mimeType: 'image/webp',
-      sizeBytes: dataUrl.length,
-      usedIn: [forBanner ? 'Fondo Pantalla' : selectedInspectTarget?.label || activeModuleId],
-      institutionId: scopeLevel === 'institution' ? activeInstitution.id : '*',
-    });
-    if (forBanner) {
-      updateVisualField({ bannerImageUrl: dataUrl });
-    } else {
-      patchSelectedOverride({ imageUrl: dataUrl });
+    try {
+      const blob = await fileToWebpBlob(file);
+      const assetFile = new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.webp`, { type: 'image/webp' });
+      const url = await uploadSharedMediaFile({ institutionId: activeInstitution.id, route: 'asset', file: assetFile });
+      addMediaAsset({
+        folder: 'Edición en Vivo',
+        name: assetFile.name,
+        url,
+        mimeType: 'image/webp',
+        sizeBytes: blob.size,
+        usedIn: [forBanner ? 'Fondo Pantalla' : selectedInspectTarget?.label || activeModuleId],
+        institutionId: scopeLevel === 'institution' ? activeInstitution.id : '*',
+      });
+      if (forBanner) {
+        updateVisualField({ bannerImageUrl: url });
+      } else {
+        patchSelectedOverride({ imageUrl: url });
+      }
+      sendQuickToast('Imagen optimizada en WebP, guardada en la nube y aplicada en vivo.');
+    } catch (error) {
+      sendQuickToast(error instanceof Error ? error.message : 'No se pudo guardar la imagen en la nube.');
     }
-    sendQuickToast('Imagen optimizada en WebP y aplicada en vivo.');
   };
 
   const handleCreateQuickButton = () => {

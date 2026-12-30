@@ -32,6 +32,7 @@ import {
   UltraTemporaryPermission,
 } from '../../../types/ultraEditor';
 import { SportProRole } from '../../../types/sportpro';
+import { uploadSharedMediaFile } from '../../../lib/cloudFiles';
 
 export const UltraSecurityIntegrationsMediaAITab: React.FC = () => {
   const { institutions, activeInstitution, theme, auditLogs, user } = useSportPro();
@@ -205,13 +206,18 @@ export const UltraSecurityIntegrationsMediaAITab: React.FC = () => {
   };
 
   // Free 100% client-side image upload + Canvas resize optimization
-  const handleLocalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    const previewUrl = URL.createObjectURL(file);
+    try {
       const img = new Image();
-      img.onload = () => {
+      const imageReady = new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+      });
+      img.src = previewUrl;
+      await imageReady;
         const maxDim = 960;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const targetW = Math.max(1, Math.round(img.width * scale));
@@ -220,25 +226,30 @@ export const UltraSecurityIntegrationsMediaAITab: React.FC = () => {
         canvas.width = targetW;
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+        if (!ctx) throw new Error('No se pudo preparar la imagen.');
         ctx.drawImage(img, 0, 0, targetW, targetH);
-        const compressedDataUrl = canvas.toDataURL('image/webp', 0.84);
+        const compressedBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo convertir la imagen.')), 'image/webp', 0.84);
+        });
+        const assetFile = new File([compressedBlob], `${file.name.replace(/\.[^.]+$/, '')}.webp`, { type: 'image/webp' });
+        const url = await uploadSharedMediaFile({ institutionId: activeInstitution.id, route: 'asset', file: assetFile });
         addMediaAsset({
           folder: uploadFolder,
-          name: file.name,
-          url: compressedDataUrl,
+          name: assetFile.name,
+          url,
           mimeType: 'image/webp',
           width: targetW,
           height: targetH,
-          sizeBytes: compressedDataUrl.length,
+          sizeBytes: compressedBlob.size,
           usedIn: [],
           institutionId: activeInstitution.id,
         });
         sendQuickToast(`Imagen optimizada (${targetW}×${targetH}px) guardada en Biblioteca.`);
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      sendQuickToast(error instanceof Error ? error.message : 'No se pudo guardar la imagen en la nube.');
+    } finally {
+      URL.revokeObjectURL(previewUrl);
+    }
     e.target.value = '';
   };
 

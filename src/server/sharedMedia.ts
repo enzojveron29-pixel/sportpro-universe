@@ -50,7 +50,7 @@ export async function saveSharedMediaPart(input: {
   part: number;
   data: Buffer;
 }): Promise<void> {
-  if (!UUID.test(input.id) || !Number.isInteger(input.part) || input.part < 0 || input.part >= 30 ||
+  if (!UUID.test(input.id) || !Number.isInteger(input.part) || input.part < 0 || input.part >= 100 ||
       input.data.length < 1 || input.data.length > 512 * 1024) throw new Error('Fragmento de archivo inválido.');
   await ensureSharedMediaTable();
   await database()`insert into sportpro_app.shared_media_upload_parts (institution_id, id, part, data)

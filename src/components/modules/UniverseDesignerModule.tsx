@@ -73,6 +73,7 @@ import {
   type AutoScheduleConfig,
 } from './universe/UniverseDesignLabTab';
 import { downloadBrandSheetPng } from '../../lib/universeBrandSheet';
+import { uploadSharedMediaFile } from '../../lib/cloudFiles';
 
 type DesignerTab = 'presets' | 'colors' | 'cards' | 'typography' | 'lab' | 'library' | 'institution';
 
@@ -678,7 +679,7 @@ export const UniverseDesignerModule: React.FC = () => {
     }
   };
 
-  const handleLocalWallpaperUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalWallpaperUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -690,15 +691,14 @@ export const UniverseDesignerModule: React.FC = () => {
       sendQuickToast('La imagen supera los 2 MB. Elige una más liviana.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      if (!dataUrl.startsWith('data:image/')) return;
-      patchVisual({ bannerImageUrl: dataUrl });
+    try {
+      const url = await uploadSharedMediaFile({ institutionId: activeInstitution.id, route: 'asset', file });
+      patchVisual({ bannerImageUrl: url });
       setCustomWallpaperUrl('');
-      sendQuickToast('Imagen de fondo local aplicada.');
-    };
-    reader.readAsDataURL(file);
+      sendQuickToast('Imagen de fondo guardada en la nube y aplicada.');
+    } catch (error) {
+      sendQuickToast(error instanceof Error ? error.message : 'No se pudo guardar el fondo en la nube.');
+    }
   };
 
   return (
