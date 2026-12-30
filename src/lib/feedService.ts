@@ -22,7 +22,7 @@ import {
   FeedStory,
   FeedUserPrefs,
 } from '../types/sportpro';
-import { auth, db, storage } from './firebase';
+import { auth, db, getAuthBearerToken, storage } from './firebase';
 
 export const FEED_MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -329,7 +329,10 @@ export function uploadFeedFileWithProgress(
       };
       xhr.onerror = () => reject(new Error('Error de red durante la subida.'));
       xhr.onabort = () => reject(new Error('Subida cancelada por el usuario.'));
-      xhr.send(file);
+      void getAuthBearerToken().then((token) => {
+        if (token) xhr?.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr?.send(file);
+      }).catch(() => reject(new Error('No se pudo validar la sesión para subir el medio.')));
     });
     return { promise, abort: () => xhr?.abort() };
   };

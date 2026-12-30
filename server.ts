@@ -2342,6 +2342,11 @@ export async function createServer() {
 
         const finalExt = ext || allowedExts[0] || '.bin';
         if (supabaseStoreEnabled) {
+          const actor = await resolveRegistrationActor(req);
+          if (!actor || (!actor.isSuperadmin && actor.institutionId !== instId)) {
+            res.status(403).json({ error: 'Iniciá sesión en esta institución para adjuntar el archivo.' });
+            return;
+          }
           const id = await saveSharedMedia({ institutionId: instId, name: decodedName, mime: rawMime, data: buffer });
           const storedName = `${id}${finalExt}`;
           res.json({
@@ -2974,6 +2979,11 @@ export async function createServer() {
 
         const finalExt = ext || allowedExts[0] || '.bin';
         if (supabaseStoreEnabled) {
+          const actor = await resolveRegistrationActor(req);
+          if (!actor || (!actor.isSuperadmin && actor.institutionId !== instId)) {
+            res.status(403).json({ error: 'Iniciá sesión en esta institución para publicar el archivo.' });
+            return;
+          }
           const id = await saveSharedMedia({ institutionId: instId, name: decodedName, mime: rawMime, data: buffer });
           const storedName = `${id}${finalExt}`;
           res.json({
@@ -12055,6 +12065,13 @@ export async function createServer() {
         if (!isEnrollmentStaffRole(actorRole)) {
           res.status(403).json({ error: 'Solo personal autorizado puede actualizar el escudo institucional.' });
           return;
+        }
+        if (supabaseStoreEnabled) {
+          const actor = await resolveRegistrationActor(req);
+          if (!actor || (!actor.isSuperadmin && (actor.institutionId !== instId || !isEnrollmentStaffRole(actor.role || '')))) {
+            res.status(403).json({ error: 'Tu sesión no tiene permiso para actualizar este escudo.' });
+            return;
+          }
         }
         const rawDataUrl = String(body.dataUrl || '');
         const match = rawDataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/);

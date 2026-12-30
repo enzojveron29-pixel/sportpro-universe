@@ -26,7 +26,7 @@ import {
   ModuleItem,
   UserProfile,
 } from '../types/sportpro';
-import { auth, db, storage } from './firebase';
+import { auth, db, getAuthBearerToken, storage } from './firebase';
 
 export const CHAT_MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -279,7 +279,10 @@ export function uploadChatFileWithProgress(
 
       xhr.onerror = () => reject(new Error('Error de red al subir el archivo.'));
       xhr.onabort = () => reject(new Error('Envío cancelado por el usuario.'));
-      xhr.send(file);
+      void getAuthBearerToken().then((token) => {
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.send(file);
+      }).catch(() => reject(new Error('No se pudo validar la sesión para subir el archivo.')));
     });
 
   const promise = new Promise<ChatAttachmentMeta>((resolve, reject) => {

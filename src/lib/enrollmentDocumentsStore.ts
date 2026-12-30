@@ -11,7 +11,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { Institution, SportProRole } from '../types/sportpro';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, getAuthBearerToken, handleFirestoreError, OperationType } from './firebase';
 import { AuthorizationDecision, EnrollmentRecord } from './enrollmentUtils';
 
 export type TemplateLayoutProfile =
@@ -484,9 +484,10 @@ export async function uploadInstitutionLogoToServer(params: {
   dataUrl: string;
   fileName?: string;
 }): Promise<{ url: string; sizeBytes: number; mimeType: string }> {
+  const token = await getAuthBearerToken();
   const res = await fetch('/api/enrollment/logos/upload', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(params),
   });
   const data = (await res.json().catch(() => ({}))) as {
