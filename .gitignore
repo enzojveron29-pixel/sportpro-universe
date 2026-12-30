@@ -28,3 +28,4 @@ android/*.jks
 android/*.apk
 android/*.aab
 .vercel/
+android/*.idsig
