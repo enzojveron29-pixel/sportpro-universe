@@ -75,6 +75,12 @@ try {
   )`;
   await sql`alter table sportpro_app.shared_media_files enable row level security`;
   await sql`revoke all on sportpro_app.shared_media_files from public`;
+  await sql`create table if not exists sportpro_app.shared_media_upload_parts (
+    institution_id text not null, id text not null, part integer not null, data bytea not null,
+    created_at timestamptz not null default now(), primary key (institution_id, id, part)
+  )`;
+  await sql`alter table sportpro_app.shared_media_upload_parts enable row level security`;
+  await sql`revoke all on sportpro_app.shared_media_upload_parts from public`;
   if (process.argv.includes('--import-local')) {
     const files: Record<string, string> = {
       registrations: 'registrations.json', institutions: 'institutions.json',

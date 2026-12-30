@@ -16,6 +16,12 @@ async function ensureSharedMediaTable(): Promise<void> {
       )`;
       await sql`alter table sportpro_app.shared_media_files enable row level security`;
       await sql`revoke all on sportpro_app.shared_media_files from public`;
+      await sql`create table if not exists sportpro_app.shared_media_upload_parts (
+        institution_id text not null, id text not null, part integer not null, data bytea not null,
+        created_at timestamptz not null default now(), primary key (institution_id, id, part)
+      )`;
+      await sql`alter table sportpro_app.shared_media_upload_parts enable row level security`;
+      await sql`revoke all on sportpro_app.shared_media_upload_parts from public`;
     })().catch((error) => {
       tableReady = null;
       throw error;
@@ -29,12 +35,60 @@ export async function saveSharedMedia(input: {
   name: string;
   mime: string;
   data: Buffer;
+  id?: string;
 }): Promise<string> {
-  const id = randomUUID();
+  const id = input.id || randomUUID();
   await ensureSharedMediaTable();
   await database()`insert into sportpro_app.shared_media_files (institution_id, id, name, mime, size_bytes, data)
     values (${input.institutionId}, ${id}, ${input.name.slice(0, 180)}, ${input.mime.slice(0, 120)}, ${input.data.length}, ${input.data})`;
   return id;
+}
+
+export async function saveSharedMediaPart(input: {
+  institutionId: string;
+  id: string;
+  part: number;
+  data: Buffer;
+}): Promise<void> {
+  if (!UUID.test(input.id) || !Number.isInteger(input.part) || input.part < 0 || input.part >= 30 ||
+      input.data.length < 1 || input.data.length > 512 * 1024) throw new Error('Fragmento de archivo inválido.');
+  await ensureSharedMediaTable();
+  await database()`insert into sportpro_app.shared_media_upload_parts (institution_id, id, part, data)
+    values (${input.institutionId}, ${input.id}, ${input.part}, ${input.data})
+    on conflict (institution_id, id, part) do update set data = excluded.data`;
+}
+
+export async function completeSharedMedia(input: {
+  institutionId: string;
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  parts: number;
+  validateData?: (data: Buffer) => void;
+}): Promise<string> {
+  if (!UUID.test(input.id) || !Number.isInteger(input.size) || input.size < 1 || input.size > 15 * 1024 * 1024 ||
+      !Number.isInteger(input.parts) || input.parts !== Math.ceil(input.size / (512 * 1024)) || input.parts > 30) {
+    throw new Error('Archivo inválido o supera 15 MB.');
+  }
+  await ensureSharedMediaTable();
+  const chunks = await database()`select part, data from sportpro_app.shared_media_upload_parts
+    where institution_id = ${input.institutionId} and id = ${input.id} order by part`;
+  if (chunks.length !== input.parts || chunks.some((row, index) => Number(row.part) !== index)) {
+    throw new Error('Faltan fragmentos del archivo.');
+  }
+  const data = Buffer.concat(chunks.map((row) => Buffer.from(row.data as Buffer)));
+  if (data.length !== input.size) throw new Error('La carga quedó incompleta.');
+  input.validateData?.(data);
+  await saveSharedMedia({ institutionId: input.institutionId, id: input.id, name: input.name, mime: input.mime, data });
+  await database()`delete from sportpro_app.shared_media_upload_parts where institution_id = ${input.institutionId} and id = ${input.id}`;
+  return input.id;
+}
+
+export async function deleteSharedMediaParts(institutionId: string, id: string): Promise<void> {
+  if (!UUID.test(id)) return;
+  await ensureSharedMediaTable();
+  await database()`delete from sportpro_app.shared_media_upload_parts where institution_id = ${institutionId} and id = ${id}`;
 }
 
 export async function readSharedMedia(institutionId: string, storedName: string): Promise<{

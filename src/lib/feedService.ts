@@ -23,6 +23,7 @@ import {
   FeedUserPrefs,
 } from '../types/sportpro';
 import { auth, db, getAuthBearerToken, storage } from './firebase';
+import { hasSupabaseFiles, uploadSharedMediaFile } from './cloudFiles';
 
 export const FEED_MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -281,6 +282,10 @@ export function uploadFeedFileWithProgress(
   const { kind, mimeType } = validation;
   const mediaId = `med_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+  const controller = new AbortController();
+  let cancelled = false;
+  let activeCancel: () => void = () => { cancelled = true; controller.abort(); };
+
   const runServerXhr = (): { promise: Promise<FeedMediaItem>; abort: () => void } => {
     let xhr: XMLHttpRequest | null = null;
     let cancelled = false;
@@ -339,19 +344,19 @@ export function uploadFeedFileWithProgress(
     return { promise, abort: () => { cancelled = true; xhr?.abort(); } };
   };
 
-  let activeCancel: () => void = () => {};
+  const uploadLegacy = (): Promise<FeedMediaItem> => {
   const fbUser = auth.currentUser;
-
   if (fbUser && fbUser.emailVerified) {
     const safeName = file.name.replace(/[/\\?%*:|"<>]/g, '_').slice(0, 120);
     const storagePath = `institutions/${institutionId}/feed_media/${Date.now()}_${safeName}`;
     const storageRef = ref(storage, storagePath);
     const task = uploadBytesResumable(storageRef, file, { contentType: mimeType });
-    let cancelled = false;
+    let legacyCancelled = false;
     let fallbackAbort: (() => void) | null = null;
 
     activeCancel = () => {
       cancelled = true;
+      legacyCancelled = true;
       try {
         task.cancel();
       } catch {
@@ -369,7 +374,7 @@ export function uploadFeedFileWithProgress(
           }
         },
         () => {
-          if (cancelled) {
+          if (legacyCancelled) {
             reject(new Error('Subida cancelada por el usuario.'));
             return;
           }
@@ -399,11 +404,26 @@ export function uploadFeedFileWithProgress(
       );
     });
 
-    return { promise, cancel: activeCancel };
+    return promise;
   }
 
   const xhrHandle = runServerXhr();
-  return { promise: xhrHandle.promise, cancel: xhrHandle.abort };
+  activeCancel = xhrHandle.abort;
+  return xhrHandle.promise;
+  };
+
+  const promise = hasSupabaseFiles().then((useCloud) => {
+    if (cancelled) throw new Error('Subida cancelada por el usuario.');
+    if (!useCloud) return uploadLegacy();
+    return uploadSharedMediaFile({
+      institutionId,
+      route: 'feed',
+      file,
+      signal: controller.signal,
+      onProgress: (bytes, total) => onProgress(Math.min(99, Math.round((bytes / total) * 100))),
+    }).then((url) => ({ id: mediaId, kind, url, name: file.name, mimeType, sizeBytes: file.size }));
+  });
+  return { promise, cancel: () => activeCancel() };
 }
 
 // ============================================================================

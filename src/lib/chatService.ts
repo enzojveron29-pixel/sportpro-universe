@@ -27,6 +27,7 @@ import {
   UserProfile,
 } from '../types/sportpro';
 import { auth, db, getAuthBearerToken, storage } from './firebase';
+import { hasSupabaseFiles, uploadSharedMediaFile } from './cloudFiles';
 
 export const CHAT_MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -226,13 +227,14 @@ export function uploadChatFileWithProgress(
     };
   }
 
-  let activeCancel = () => {};
+  const controller = new AbortController();
+  let cancelled = false;
+  let activeCancel = () => { cancelled = true; controller.abort(); };
   const id = `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   const uploadViaExpressXhr = (): Promise<ChatAttachmentMeta> =>
     new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      let cancelled = false;
       activeCancel = () => { cancelled = true; xhr.abort(); };
       xhr.open('POST', '/api/chat/upload');
       xhr.setRequestHeader('x-institution-id', institutionId);
@@ -287,7 +289,7 @@ export function uploadChatFileWithProgress(
       }).catch(() => reject(new Error('No se pudo validar la sesión para subir el archivo.')));
     });
 
-  const promise = new Promise<ChatAttachmentMeta>((resolve, reject) => {
+  const uploadLegacy = (): Promise<ChatAttachmentMeta> => new Promise<ChatAttachmentMeta>((resolve, reject) => {
     if (auth.currentUser?.emailVerified) {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
       const storagePath = `institutions/${institutionId}/chat/${channelId}/${Date.now()}_${safeName}`;
@@ -341,6 +343,26 @@ export function uploadChatFileWithProgress(
     } else {
       uploadViaExpressXhr().then(resolve).catch(reject);
     }
+  });
+
+  const promise = hasSupabaseFiles().then((useCloud) => {
+    if (cancelled) throw new Error('Envío cancelado por el usuario.');
+    if (!useCloud) return uploadLegacy();
+    return uploadSharedMediaFile({
+      institutionId,
+      route: 'chat',
+      file,
+      signal: controller.signal,
+      onProgress: (bytes, total) => onProgress(Math.min(99, Math.round((bytes / total) * 100))),
+    }).then((url) => ({
+      id,
+      name: file.name,
+      url,
+      mimeType: check.mimeType,
+      sizeBytes: file.size,
+      kind: check.kind,
+      durationSec: audioDurationSec,
+    }));
   });
 
   return {

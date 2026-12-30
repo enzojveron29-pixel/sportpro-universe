@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { Institution, SportProRole } from '../types/sportpro';
 import { auth, db, getAuthBearerToken, handleFirestoreError, OperationType } from './firebase';
+import { hasSupabaseFiles, uploadSharedMediaFile } from './cloudFiles';
 import { AuthorizationDecision, EnrollmentRecord } from './enrollmentUtils';
 
 export type TemplateLayoutProfile =
@@ -484,6 +485,16 @@ export async function uploadInstitutionLogoToServer(params: {
   dataUrl: string;
   fileName?: string;
 }): Promise<{ url: string; sizeBytes: number; mimeType: string }> {
+  if (await hasSupabaseFiles()) {
+    const blob = await fetch(params.dataUrl).then((response) => {
+      if (!response.ok) throw new Error('No se pudo leer el escudo seleccionado.');
+      return response.blob();
+    });
+    const mimeType = blob.type === 'image/jpg' ? 'image/jpeg' : blob.type;
+    const file = new File([blob], params.fileName || `escudo.${mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'}`, { type: mimeType });
+    const url = await uploadSharedMediaFile({ institutionId: params.institutionId, route: 'enrollment', file });
+    return { url, sizeBytes: file.size, mimeType };
+  }
   const token = await getAuthBearerToken();
   const res = await fetch('/api/enrollment/logos/upload', {
     method: 'POST',

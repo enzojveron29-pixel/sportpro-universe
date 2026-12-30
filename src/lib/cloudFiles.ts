@@ -105,6 +105,53 @@ export async function uploadCloudFile(params: {
   }
 }
 
+export async function uploadSharedMediaFile(params: {
+  institutionId: string;
+  route: 'chat' | 'feed' | 'enrollment';
+  file: File;
+  signal?: AbortSignal;
+  onProgress?: (bytes: number, total: number) => void;
+}): Promise<string> {
+  const { institutionId, route, file, signal, onProgress } = params;
+  if (!institutionId) throw new Error('Falta la institución del archivo.');
+  if (file.size < 1 || file.size > 15 * 1024 * 1024) throw new Error('El archivo debe pesar hasta 15 MB.');
+  const token = await getAuthBearerToken();
+  if (!token) throw new Error('Iniciá sesión para guardar archivos compartidos.');
+  const id = crypto.randomUUID();
+  const parts = Math.ceil(file.size / PART_BYTES);
+  const endpoint = `/api/shared-media/${encodeURIComponent(institutionId)}/${id}`;
+  try {
+    for (let part = 0; part < parts; part++) {
+      if (signal?.aborted) throw new Error('Carga cancelada.');
+      const response = await fetch(`${endpoint}/parts/${part}`, {
+        method: 'POST', signal, credentials: 'same-origin', cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
+        body: file.slice(part * PART_BYTES, Math.min(file.size, (part + 1) * PART_BYTES)),
+      });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(failure.error || `No se pudo guardar una parte del archivo (HTTP ${response.status}).`);
+      }
+      onProgress?.(Math.min((part + 1) * PART_BYTES, file.size), file.size);
+    }
+    const response = await fetch(`${endpoint}/complete`, {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ route, name: file.name, mime: file.type || 'application/octet-stream', size: file.size, parts }),
+    });
+    const data = await response.json().catch(() => ({})) as { url?: string; error?: string };
+    if (!response.ok || !data.url) throw new Error(data.error || `No se pudo completar la carga (HTTP ${response.status}).`);
+    onProgress?.(file.size, file.size);
+    return data.url;
+  } catch (error) {
+    void fetch(endpoint, {
+      method: 'DELETE', credentials: 'same-origin', cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => undefined);
+    throw error;
+  }
+}
+
 // The object URL exists only in this browser session; persist the storage path instead.
 export async function cloudFileObjectUrl(path: string): Promise<string> {
   const cached = cloudObjectUrls.get(path);

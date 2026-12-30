@@ -7,7 +7,13 @@ import os from 'os';
 import { createSupabaseStoreMiddleware, supabaseStoreEnabled } from './src/server/supabaseStore.ts';
 import { readReceiptParts, saveReceiptPart, RECEIPT_PART_BYTES } from './src/server/registrationReceipts.ts';
 import { cloudDocumentsRouter } from './src/server/cloudDocuments.ts';
-import { readSharedMedia, saveSharedMedia } from './src/server/sharedMedia.ts';
+import {
+  completeSharedMedia,
+  deleteSharedMediaParts,
+  readSharedMedia,
+  saveSharedMedia,
+  saveSharedMediaPart,
+} from './src/server/sharedMedia.ts';
 import { institutionAccessRouter } from './src/server/institutionAccess.ts';
 import { physicalRecordsRouter } from './src/server/institutionRecords.ts';
 import crypto from 'crypto';
@@ -2297,6 +2303,101 @@ export async function createServer() {
       });
     }
     res.json({ prefs: next });
+  });
+
+  app.post(
+    '/api/shared-media/:institutionId/:id/parts/:part',
+    express.raw({ type: 'application/octet-stream', limit: '768kb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const instId = getSafeId(String(req.params.institutionId || ''));
+        const id = String(req.params.id || '');
+        const part = Number(req.params.part);
+        const actor = await resolveRegistrationActor(req);
+        if (!supabaseStoreEnabled) { res.status(503).json({ error: 'El almacenamiento en la nube no está disponible.' }); return; }
+        if (!actor || (!actor.isSuperadmin && actor.institutionId !== instId)) {
+          res.status(403).json({ error: 'Iniciá sesión en esta institución para guardar el archivo.' }); return;
+        }
+        if (!instId || !Number.isInteger(part) || !Buffer.isBuffer(req.body)) {
+          res.status(400).json({ error: 'Fragmento de archivo inválido.' }); return;
+        }
+        await saveSharedMediaPart({ institutionId: instId, id, part, data: req.body });
+        res.json({ ok: true });
+      } catch (error) {
+        res.status(400).json({ error: error instanceof Error ? error.message : 'No se pudo guardar el fragmento.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/shared-media/:institutionId/:id/complete',
+    express.json({ limit: '32kb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const instId = getSafeId(String(req.params.institutionId || ''));
+        const id = String(req.params.id || '');
+        const body = (req.body || {}) as { route?: string; name?: string; mime?: string; size?: number; parts?: number };
+        const route = String(body.route || '');
+        const name = String(body.name || 'archivo').replace(/[/\\?%*:|"<>]/g, '_').slice(0, 140);
+        const mime = String(body.mime || '').split(';')[0].trim().toLowerCase();
+        const actor = await resolveRegistrationActor(req);
+        if (!supabaseStoreEnabled) { res.status(503).json({ error: 'El almacenamiento en la nube no está disponible.' }); return; }
+        if (!actor || (!actor.isSuperadmin && actor.institutionId !== instId)) {
+          res.status(403).json({ error: 'Iniciá sesión en esta institución para guardar el archivo.' }); return;
+        }
+        if (!instId || !['chat', 'feed', 'enrollment'].includes(route)) {
+          res.status(400).json({ error: 'Destino de archivo inválido.' }); return;
+        }
+        const ext = path.extname(name).toLowerCase();
+        let finalExt = ext;
+        let validateData: ((data: Buffer) => void) | undefined;
+        if (route === 'enrollment') {
+          if ((!actor.isSuperadmin && !isEnrollmentStaffRole(actor.role || '')) ||
+              !['image/png', 'image/jpeg', 'image/webp'].includes(mime) || Number(body.size) > 5 * 1024 * 1024) {
+            res.status(403).json({ error: 'Solo personal autorizado puede subir un escudo PNG, JPG o WEBP de hasta 5 MB.' }); return;
+          }
+          finalExt = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+          validateData = (data) => {
+            const valid = mime === 'image/png'
+              ? data.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+              : mime === 'image/jpeg'
+                ? data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+                : data.subarray(0, 4).toString('ascii') === 'RIFF' && data.subarray(8, 12).toString('ascii') === 'WEBP';
+            if (!valid) throw new Error('El contenido no coincide con el formato de imagen declarado.');
+          };
+        } else {
+          const allowedExts = ALLOWED_CHAT_MIME_EXT[mime];
+          if (BLOCKED_CHAT_EXT.has(ext) || !allowedExts || (ext && !allowedExts.includes(ext))) {
+            res.status(400).json({ error: `Tipo de archivo no permitido (${mime || ext}).` }); return;
+          }
+          finalExt = ext || allowedExts[0] || '.bin';
+        }
+        await completeSharedMedia({
+          institutionId: instId, id, name, mime, size: Number(body.size), parts: Number(body.parts), validateData,
+        });
+        const base = route === 'chat' ? '/api/chat/files' : route === 'feed' ? '/api/feed/files' : '/api/enrollment/logos';
+        res.json({
+          url: `${base}/${encodeURIComponent(instId)}/${encodeURIComponent(`${id}${finalExt}`)}`,
+          name, mimeType: mime, sizeBytes: Number(body.size),
+        });
+      } catch (error) {
+        res.status(400).json({ error: error instanceof Error ? error.message : 'No se pudo completar la carga.' });
+      }
+    }
+  );
+
+  app.delete('/api/shared-media/:institutionId/:id', async (req: Request, res: Response) => {
+    try {
+      const instId = getSafeId(String(req.params.institutionId || ''));
+      const actor = await resolveRegistrationActor(req);
+      if (!actor || (!actor.isSuperadmin && actor.institutionId !== instId)) {
+        res.status(403).json({ error: 'Iniciá sesión en esta institución para eliminar fragmentos.' }); return;
+      }
+      await deleteSharedMediaParts(instId, String(req.params.id || ''));
+      res.json({ ok: true });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : 'No se pudieron eliminar los fragmentos.' });
+    }
   });
 
   app.post(
