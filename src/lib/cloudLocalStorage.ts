@@ -148,7 +148,8 @@ export async function startCloud(id: string) {
       const key = localStorage.key(i);
       if (!key || !allowed(key, id)) continue;
       const r = remote.get(key);
-      entries[key] = { revision: r?.revision ?? null, pending: !r || localStorage.getItem(key) !== r.value };
+      const isMediaRegistry = key === `sportpro_entity_media_v1_${id}`;
+      entries[key] = { revision: r?.revision ?? null, pending: r ? localStorage.getItem(key) !== r.value : !isMediaRegistry };
     }
     for (const [key, r] of remote) {
       if (!entries[key]) {
@@ -161,7 +162,11 @@ export async function startCloud(id: string) {
       entries[key] = { revision: null, pending: true };
     }
     current = { institutionId: id, loading: false, entries };
-    void migrateLocalMediaReferences(id);
+    void migrateLocalMediaReferences(id).finally(() => {
+      const mediaKey = `sportpro_entity_media_v1_${id}`;
+      if (current?.institutionId === id && current.entries[mediaKey]?.revision === null &&
+          current.entries[mediaKey]?.pending === false && localStorage.getItem(mediaKey)) schedule(mediaKey);
+    });
   } catch (err) {
     if (token !== generation) return;
     current = { institutionId: id, loading: false, entries: {}, error: err instanceof Error ? err.message : 'No se pudo leer la nube.' };

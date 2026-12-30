@@ -24,6 +24,9 @@ export function cloudAccessModule(key:string, institution:string):string|null {
  const prefix=Object.keys(cloudModules).find(p=>key===p+institution);
  return prefix?cloudModules[prefix]:null;
 }
+function isUserMediaRegistry(key: string, institution: string): boolean {
+ return key === `sportpro_entity_media_v1_${institution}`;
+}
 
 // Each signed-in user keeps their own browser store copy within an institution.
 export function cloudDocumentsRouter(resolveActor: ResolveActor) {
@@ -40,12 +43,16 @@ export function cloudDocumentsRouter(resolveActor: ResolveActor) {
       if (!version && !actor.isSuperadmin && actor.institutionId !== institution) {
         res.status(403).json({error:'Sin acceso a esta institución.'});return;
       }
+      const privateMediaRoute = req.path.startsWith('/media/');
+      if (privateMediaRoute && !actor.isSuperadmin && actor.institutionId !== institution) {
+        res.status(403).json({error:'Sin acceso a los archivos de esta institución.'});return;
+      }
       if(version) {
         const key=String(req.body?.key||(/^\/[^/]+$/.test(req.path)&&req.path!=='/chunks'?decodeURIComponent(req.path.slice(1)) : ''));
         const module=cloudAccessModule(key,institution);
         const list=req.method==='GET'&&req.path==='/';
         const action=req.method==='GET'?'view':'edit';
-        if(!list && (!module || !decideAccess(version.policy,actor.email,`${module}:access`,action))) {
+        if(!list && !privateMediaRoute && !isUserMediaRegistry(key,institution) && (!module || !decideAccess(version.policy,actor.email,`${module}:access`,action))) {
           res.status(403).json({error:'Tu permiso no incluye acceso al almacén completo de esta función.'});return;
         }
         res.locals.accessVersion=version;res.locals.accessEmail=actor.email;
@@ -64,7 +71,7 @@ export function cloudDocumentsRouter(resolveActor: ResolveActor) {
       const rows = await database()`select key, revision from sportpro_app.cloud_documents where owner_uid = ${owner} and institution_id = ${institution}`;
       res.setHeader('Cache-Control', 'no-store');
       const version=res.locals.accessVersion;
-      res.json({ documents: version?rows.filter(r=>{const m=cloudAccessModule(r.key,institution);return m&&decideAccess(version.policy,res.locals.accessEmail,`${m}:access`,'view');}):rows });
+      res.json({ documents: version?rows.filter(r=>{const m=cloudAccessModule(r.key,institution);return isUserMediaRegistry(r.key,institution)||(m&&decideAccess(version.policy,res.locals.accessEmail,`${m}:access`,'view'));}):rows });
     } catch { res.status(503).json({ error: 'No se pudieron listar las copias.' }); }
   });
   router.get('/:key', async (req, res) => {

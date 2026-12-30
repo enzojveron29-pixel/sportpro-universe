@@ -1,5 +1,6 @@
 // Institution scoped browser stores supported by cloud synchronization.
 const PREFIXES = [
+  'sportpro_entity_media_v1_',
   'sportpro_attendance_sys_v3_', 'sportpro_tv_schedule_', 'sp_competencias_store_v1_',
   'sportpro_enrollment_doc_templates_v1_', 'sportpro_enrollment_emitted_docs_v1_',
   'sportpro_enrollment_v2_', 'sportpro_eval_fisica_pro_v2_', 'sportpro_exercise_pro_v1_',

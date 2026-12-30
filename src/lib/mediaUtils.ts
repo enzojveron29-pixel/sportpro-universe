@@ -19,7 +19,11 @@ export interface MediaAttachment {
   syncError?: string;
 }
 
-const REGISTRY_KEY = 'sportpro_entity_media_registry_v1';
+const LEGACY_REGISTRY_KEY = 'sportpro_entity_media_registry_v1';
+const registryKey = () => {
+  const institutionId = getCloudState()?.institutionId;
+  return institutionId ? `sportpro_entity_media_v1_${institutionId}` : LEGACY_REGISTRY_KEY;
+};
 const MEDIA_DB = 'sportpro-media-v1';
 const MEDIA_STORE = 'blobs';
 const resolvedUrls = new Map<string, string>();
@@ -201,7 +205,12 @@ export function urlToMediaAttachment(rawUrl: string, forcedKind?: MediaKind): Me
 // Local registry keyed by entityId (e.g., moduleItem.id or event.id) for zero-friction persistence
 function readRegistry(): Record<string, MediaAttachment[]> {
   try {
-    const raw = localStorage.getItem(REGISTRY_KEY);
+    const key = registryKey();
+    let raw = localStorage.getItem(key);
+    if (!raw && key !== LEGACY_REGISTRY_KEY) {
+      raw = localStorage.getItem(LEGACY_REGISTRY_KEY);
+      if (raw) setCloudLocalItem(key, raw);
+    }
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, MediaAttachment[]>;
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -211,15 +220,16 @@ function readRegistry(): Record<string, MediaAttachment[]> {
 }
 
 function writeRegistry(reg: Record<string, MediaAttachment[]>): void {
+  const key = registryKey();
   try {
     // Keep up to 120 most recent entries to stay comfortably within localStorage quota
     const entries = Object.entries(reg).slice(-120);
-    setCloudLocalItem(REGISTRY_KEY, JSON.stringify(Object.fromEntries(entries)));
+    setCloudLocalItem(key, JSON.stringify(Object.fromEntries(entries)));
   } catch {
     // fallback: strip ephemeral or oldest entries
     try {
       const entries = Object.entries(reg).slice(-30);
-      setCloudLocalItem(REGISTRY_KEY, JSON.stringify(Object.fromEntries(entries)));
+      setCloudLocalItem(key, JSON.stringify(Object.fromEntries(entries)));
     } catch {
       // ignore
     }
@@ -233,9 +243,10 @@ export function getEntityMedia(entityId: string): MediaAttachment[] {
 }
 
 export function saveEntityMedia(entityId: string, attachments: MediaAttachment[]): void {
-  if (!entityId || attachments.length === 0) return;
+  if (!entityId) return;
   const reg = readRegistry();
-  reg[entityId] = attachments.map((a) => a.ephemeral ? { ...a, dataUrl: '' } : a);
+  if (attachments.length === 0) delete reg[entityId];
+  else reg[entityId] = attachments.map((a) => a.ephemeral ? { ...a, dataUrl: '' } : a);
   writeRegistry(reg);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sportpro-media-updated', { detail: { entityId } }));
@@ -250,8 +261,14 @@ function migrateMediaReferences(value: unknown, institutionId: string): Promise<
   }
   const record = value as Record<string, unknown>;
   const localBlobId = typeof record.localBlobId === 'string' ? record.localBlobId : '';
-  if (localBlobId && typeof record.id === 'string' && typeof record.name === 'string') {
-    return readLocalBlob(localBlobId).then(async (blob) => {
+  const dataUrl = typeof record.dataUrl === 'string' ? record.dataUrl : '';
+  const isMedia = typeof record.id === 'string' && typeof record.name === 'string' &&
+    ['image', 'gif', 'video'].includes(String(record.kind));
+  if (isMedia && !record.storagePath && (localBlobId || dataUrl.startsWith('data:'))) {
+    return (localBlobId
+      ? readLocalBlob(localBlobId)
+      : fetch(dataUrl).then((response) => response.blob()))
+      .then(async (blob) => {
       if (!blob) return false;
       const storagePath = await uploadCloudFile({
         institutionId, area: 'media_attachments', file: blob,
