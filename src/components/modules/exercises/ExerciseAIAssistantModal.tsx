@@ -87,8 +87,8 @@ interface ExerciseAIAssistantModalProps {
   onClose: () => void;
   onApplySuggestedSheet: (
     sheet: NonNullable<ExerciseAIProposalPayload['suggestedSheet']>,
-    extra?: { tags?: string[]; videoUrl?: string; imageUrl?: string }
-  ) => void;
+    extra?: { tags?: string[]; videoUrl?: string; imageUrl?: string; file?: File }
+  ) => void | Promise<void>;
   onApplyCategoriesAndTags: (categories: string[], tags: string[]) => void;
   onCreateProposedVariants: (
     variants: NonNullable<ExerciseAIProposalPayload['proposedVariants']>
@@ -540,15 +540,21 @@ export const ExerciseAIAssistantModal: React.FC<ExerciseAIAssistantModalProps> =
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         const trimmed = videoUrlInput.trim();
                         const isImg = isLikelyImageUrl(trimmed);
-                        onApplySuggestedSheet(sheet, {
-                          tags: proposal.suggestedTags,
-                          videoUrl: !isImg && trimmed ? trimmed : undefined,
-                          imageUrl: isImg && trimmed ? trimmed : undefined,
-                        });
-                        setAppliedBanner('Ficha técnica completa aplicada a la biblioteca.');
+                        try {
+                          await onApplySuggestedSheet(sheet, {
+                            tags: proposal.suggestedTags,
+                            videoUrl: !videoFile && !isImg && trimmed ? trimmed : undefined,
+                            imageUrl: !videoFile && isImg && trimmed ? trimmed : undefined,
+                            file: videoFile || undefined,
+                          });
+                          setAppliedBanner('Ficha técnica y archivo guardados en la biblioteca.');
+                          setError('');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'No se pudo guardar el archivo adjunto.');
+                        }
                       }}
                       className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
                     >

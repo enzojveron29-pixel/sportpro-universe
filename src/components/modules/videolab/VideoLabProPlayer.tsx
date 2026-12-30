@@ -51,6 +51,7 @@ interface VideoLabProPlayerProps {
   onAspectRatioChange: (ratio: VideoLabVideoAsset['aspectRatio']) => void;
   onAddBookmark: (timeSec: number, label: string, kind: VideoLabBookmark['kind']) => void;
   onUpdateShortcuts: (next: VideoLabKeyboardShortcuts) => void;
+  onUpdateSubtitles: (next: VideoLabSubtitleTrack[]) => void;
   onCaptureFrame: (dataUrl: string, timeSec: number) => void;
   onDurationChange?: (duration: number) => void;
   onCaptureError?: (message: string) => void;
@@ -87,6 +88,7 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
   onAspectRatioChange,
   onAddBookmark,
   onUpdateShortcuts,
+  onUpdateSubtitles,
   onCaptureFrame,
   onDurationChange,
   onCaptureError,
@@ -745,7 +747,11 @@ export const VideoLabProPlayer: React.FC<VideoLabProPlayerProps> = ({
                       lang: 'es',
                       vttContent: vtt,
                     };
-                    setSubtitles((prev) => [...prev, track]);
+                    setSubtitles((prev) => {
+                      const next = [...prev, track];
+                      onUpdateSubtitles(next);
+                      return next;
+                    });
                     setActiveSubtitleId(track.label);
                   };
                   reader.readAsText(f);

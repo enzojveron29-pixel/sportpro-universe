@@ -883,6 +883,10 @@ export const VideoLabModule: React.FC = () => {
                     notify(`Marcador "${label}" fijado en ${formatTimecode(timeSec)}.`);
                   }}
                   onUpdateShortcuts={(next) => updateWorkspace((prev) => ({ ...prev, shortcuts: next }))}
+                  onUpdateSubtitles={(next) => updateWorkspace((prev) => ({
+                    ...prev,
+                    videos: prev.videos.map((v) => v.id === activeVideo.id ? { ...v, subtitles: next } : v),
+                  }))}
                   onCaptureFrame={(dataUrl, tSec) => {
                     const frame: VideoLabReportFrame = {
                       id: `fr_${Date.now()}`,

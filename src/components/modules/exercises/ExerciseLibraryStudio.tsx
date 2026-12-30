@@ -18,6 +18,7 @@ import { useSportPro } from '../../../context/SportProContext';
 import { HelpInfoButton } from '../../help/HelpInfoButton';
 import { UniversalExportButton } from '../../shared/UniversalExportButton';
 import { auth } from '../../../lib/firebase';
+import { uploadSharedMediaFile } from '../../../lib/cloudFiles';
 import {
   deletePlanningMediaAsset,
   loadLocalMediaAssets,
@@ -711,18 +712,23 @@ export const ExerciseLibraryStudio: React.FC = () => {
     setActiveTab('catalog');
   };
 
-  const handleApplyAISheet = (
+  const handleApplyAISheet = async (
     sheet: NonNullable<ExerciseAIProposalPayload['suggestedSheet']>,
-    extra?: { tags?: string[]; videoUrl?: string; imageUrl?: string }
+    extra?: { tags?: string[]; videoUrl?: string; imageUrl?: string; file?: File }
   ) => {
     if (capabilities.isAthleteViewOnly || !capabilities.canUseAI) return;
     const matchedBlock =
       EXERCISE_BLOCK_TYPES.find((b) => b === sheet.category) || 'Fuerza & Potencia';
+    const uploadedFileUrl = extra?.file
+      ? await uploadSharedMediaFile({ institutionId, route: 'asset', file: extra.file })
+      : '';
     const safeVideoUrl =
+      extra?.file?.type.startsWith('video/') ? uploadedFileUrl :
       extra?.videoUrl && /^https?:\/\//i.test(extra.videoUrl.trim())
         ? extra.videoUrl.trim()
         : undefined;
     const safeImageUrl =
+      extra?.file?.type.startsWith('image/') ? uploadedFileUrl :
       extra?.imageUrl && /^https?:\/\//i.test(extra.imageUrl.trim())
         ? extra.imageUrl.trim()
         : undefined;
