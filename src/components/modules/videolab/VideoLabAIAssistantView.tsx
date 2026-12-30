@@ -340,7 +340,10 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
               <p className="text-xs text-slate-400">
                 Cruza clips, jugadores, coordenadas de tracking y una secuencia visual con timestamps del video activo.
               </p>
-              <p className="mt-1 text-[11px] text-amber-300">{analysisMode === 'external' ? 'Las consultas envían el contexto al proveedor externo.' : 'Modo local: analiza etiquetas, notas y colores del fotograma en este dispositivo.'}</p>
+              <p className="mt-1 text-[11px] text-amber-300">{analysisMode === 'external'
+                ? 'Gemini contrasta fotogramas con timestamps, eventos y tracking; los conteos dependen de la evidencia registrada.'
+                : 'Modo local: cruza etiquetas, coordenadas y tracking guardados. No reconoce por sí solo las jugadas del video.'}</p>
+              {!externalAvailable && <p className="text-[11px] text-amber-200/80">Gemini no está habilitada en el servidor; por ahora el análisis se limita a los datos registrados en la plataforma.</p>}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-300">
               <label className="flex items-center gap-1.5 cursor-pointer">

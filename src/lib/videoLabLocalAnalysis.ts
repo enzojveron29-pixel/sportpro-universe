@@ -72,16 +72,26 @@ export async function analyzeVideoLabLocally(input: {
     label,
     count: clips.filter(c => pattern.test(clipText(c))).length,
   }));
+  const insights = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([tag, n]) => tag + ': ' + n + ' registros etiquetados.');
   const requestedActions = actionCounts.filter(({ label }) => normalize(input.prompt).includes(label.split(' ')[0]));
   if (requestedActions.length) {
     summary += ' Registros etiquetados: ' + requestedActions.map(a => `${a.label} ${a.count}`).join(' · ') + '.';
   }
 
   const speedRequested = /velocidad|rapidez|cambio de ritmo|sprint/.test(normalize(input.prompt));
+  const requestedJersey = normalize(input.prompt).match(/(?:dorsal|jugador|#)\s*#?(\d{1,2})\b/)?.[1];
+  const requestedPlayerName = tracking.map(s => s.playerLabel).find(name =>
+    name.length > 3 && normalize(input.prompt).includes(normalize(name)));
+  const playerTracking = requestedJersey
+    ? tracking.filter(s => new RegExp(`(?:#|dorsal\\s*)?${requestedJersey}\\b`).test(normalize(s.playerLabel)))
+    : requestedPlayerName
+      ? tracking.filter(s => normalize(s.playerLabel) === normalize(requestedPlayerName))
+      : tracking;
   const rates: number[] = [];
-  if (speedRequested && tracking.length > 1) {
+  if (speedRequested && playerTracking.length > 1) {
     const byPlayer = new Map<string, VideoLabTrackingSample[]>();
-    tracking.forEach(sample => {
+    playerTracking.forEach(sample => {
       const key = sample.playerId || sample.playerLabel;
       byPlayer.set(key, [...(byPlayer.get(key) || []), sample]);
     });
@@ -103,11 +113,30 @@ export async function analyzeVideoLabLocally(input: {
     gaps.push('No hay suficientes muestras temporales de tracking para estimar velocidad. Registrá al mismo jugador en dos o más posiciones con su tiempo.');
   }
   if (/central|zaguero|defensor/.test(normalize(input.prompt))) {
-    const roleClips = clips.filter(c => /central|zaguero|defensor/.test(clipText(c)));
+    const roleClips = clips.filter(c => /central|zaguero|defensor/.test(clipText(c)) ||
+      (requestedJersey && (c.players || []).some(player => new RegExp(`(?:#|dorsal\\s*)?${requestedJersey}\\b`).test(normalize(player)))));
     if (roleClips.length) {
-      summary += ` Hay ${roleClips.length} clips cuyas etiquetas o notas nombran a un central/defensor.`;
+      const located = roleClips.filter(c => c.pitchPos);
+      summary += ` Hay ${roleClips.length} clips cuyas etiquetas o notas vinculan al central/defensor; ${located.length} tienen una coordenada puntual registrada.`;
+      if (located.length) insights.push(...located.slice(0, 5).map(c =>
+        `${formatTimecode(c.timestampSec, true)}: posición registrada (${c.pitchPos!.x}%, ${c.pitchPos!.y}%) · ${c.players.join(', ') || c.title || c.tag}.`));
     } else {
       gaps.push('Las etiquetas y notas disponibles no identifican explícitamente al central; el análisis local no puede verificar su posición en el campo.');
+    }
+  }
+  if (/direccion|orientacion|progresion/.test(normalize(input.prompt))) {
+    const passClips = clips.filter(c => /\bpase(?:s)?\b|\bpassing\b/.test(clipText(c)));
+    const locatedPasses = passClips.filter(c => c.pitchPos && c.endPitchPos);
+    if (locatedPasses.length) {
+      summary += ` Dirección registrada en ${locatedPasses.length} pase(s): ` + locatedPasses.slice(0, 6).map(c => {
+        const dx = c.endPitchPos!.x - c.pitchPos!.x;
+        const dy = c.endPitchPos!.y - c.pitchPos!.y;
+        const axis = `${dx >= 0 ? 'Δx +' : 'Δx '}${dx.toFixed(0)} puntos, ${dy >= 0 ? 'Δy +' : 'Δy '}${dy.toFixed(0)} puntos`;
+        return `${formatTimecode(c.timestampSec, true)} ${axis}`;
+      }).join(' · ') + '.';
+      gaps.push('La dirección se expresa en el mapa normalizado x/y; falta indicar el sentido de ataque para llamarla progresiva o hacia el arco.');
+    } else {
+      gaps.push('No hay pases con coordenada inicial y final para establecer su dirección en cancha.');
     }
   }
   if (tracking.length) {
@@ -144,8 +173,6 @@ export async function analyzeVideoLabLocally(input: {
     ? [...relevant].sort((a, b) => Number(!!b.starred) - Number(!!a.starred) ||
       Number(b.outcome === 'Crítico') - Number(a.outcome === 'Crítico') || a.startSec - b.startSec)
     : relevant).slice(0, 12);
-  const insights = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5)
-    .map(([tag, n]) => tag + ': ' + n + ' registros etiquetados.');
   actionCounts.filter(a => a.count > 0).forEach(a => insights.push(`${a.label}: ${a.count} clips etiquetados.`));
   return { model: 'Análisis local de registros', summary, verifiedObservations: observations,
     tacticalInsights: insights, suggestedClipIds: suggested.map(c => c.id), dataGaps: gaps,
