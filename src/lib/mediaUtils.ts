@@ -209,7 +209,10 @@ function readRegistry(): Record<string, MediaAttachment[]> {
     let raw = localStorage.getItem(key);
     if (!raw && key !== LEGACY_REGISTRY_KEY) {
       raw = localStorage.getItem(LEGACY_REGISTRY_KEY);
-      if (raw) setCloudLocalItem(key, raw);
+      if (raw) {
+        setCloudLocalItem(key, raw);
+        localStorage.removeItem(LEGACY_REGISTRY_KEY);
+      }
     }
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, MediaAttachment[]>;
