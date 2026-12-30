@@ -1,4 +1,7 @@
 import { setCloudLocalItem } from './cloudLocalWrite';
+import { getCloudState } from './cloudLocalStorage';
+import { cloudFileObjectUrl, uploadCloudFile } from './cloudFiles';
+import { isCloudDataKey } from './cloudDataKeys';
 export type MediaKind = 'image' | 'gif' | 'video';
 
 export interface MediaAttachment {
@@ -10,9 +13,68 @@ export interface MediaAttachment {
   sizeLabel: string;
   createdAtISO: string;
   ephemeral?: boolean;
+  storagePath?: string;
+  localBlobId?: string;
+  syncStatus?: 'local-only';
 }
 
 const REGISTRY_KEY = 'sportpro_entity_media_registry_v1';
+const MEDIA_DB = 'sportpro-media-v1';
+const MEDIA_STORE = 'blobs';
+const resolvedUrls = new Map<string, string>();
+
+function openMediaDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(MEDIA_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(MEDIA_STORE)) request.result.createObjectStore(MEDIA_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('No se pudo abrir el almacenamiento local.'));
+  });
+}
+
+async function saveLocalBlob(id: string, blob: Blob): Promise<void> {
+  const db = await openMediaDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(MEDIA_STORE, 'readwrite');
+    tx.objectStore(MEDIA_STORE).put(blob, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('No se pudo guardar el archivo en este dispositivo.'));
+    tx.onabort = () => reject(tx.error || new Error('No se pudo guardar el archivo en este dispositivo.'));
+  });
+  db.close();
+}
+
+async function readLocalBlob(id: string): Promise<Blob | null> {
+  const db = await openMediaDb();
+  const blob = await new Promise<Blob | null>((resolve, reject) => {
+    const tx = db.transaction(MEDIA_STORE, 'readonly');
+    const request = tx.objectStore(MEDIA_STORE).get(id);
+    request.onsuccess = () => resolve(request.result instanceof Blob ? request.result : null);
+    request.onerror = () => reject(request.error || new Error('No se pudo recuperar el archivo local.'));
+  });
+  db.close();
+  return blob;
+}
+
+export async function resolveMediaAttachmentUrl(item: MediaAttachment): Promise<string> {
+  if (item.dataUrl) return item.dataUrl;
+  const cacheKey = item.storagePath || item.localBlobId;
+  if (!cacheKey) return '';
+  const cached = resolvedUrls.get(cacheKey);
+  if (cached) return cached;
+  const url = item.storagePath
+    ? await cloudFileObjectUrl(item.storagePath)
+    : await readLocalBlob(item.localBlobId!).then((blob) => blob ? URL.createObjectURL(blob) : '');
+  if (url) resolvedUrls.set(cacheKey, url);
+  return url;
+}
+
+async function persistLocalMedia(file: File, id: string): Promise<string> {
+  await saveLocalBlob(id, file);
+  return URL.createObjectURL(file);
+}
 
 export function formatFileSize(bytes: number): string {
   if (!bytes || bytes <= 0) return 'Enlace externo';
@@ -75,34 +137,47 @@ export async function fileToMediaAttachment(file: File): Promise<MediaAttachment
   const nowISO = new Date().toISOString();
   const id = `med_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
-  // For larger videos (> 2.2 MB), use ObjectURL so playback is instant without overflowing localStorage
-  if (kind === 'video' && file.size > 2.2 * 1024 * 1024) {
-    const objectUrl = URL.createObjectURL(file);
+  const cloud = getCloudState();
+  if (cloud && !cloud.loading && !cloud.error) {
+    try {
+      const storagePath = await uploadCloudFile({
+        institutionId: cloud.institutionId,
+        area: 'media_attachments',
+        file,
+        name: file.name,
+      });
+      return {
+        id, name: file.name, kind,
+        mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
+        dataUrl: URL.createObjectURL(file), sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
+        ephemeral: true, storagePath,
+      };
+    } catch (error) {
+      const localBlobId = crypto.randomUUID();
+      const dataUrl = await persistLocalMedia(file, localBlobId);
+      return {
+        id, name: file.name, kind,
+        mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
+        dataUrl, sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
+        ephemeral: true, localBlobId, syncStatus: 'local-only',
+      };
+    }
+  }
+
+  if (file.size <= 350 * 1024 && kind !== 'video') {
     return {
-      id,
-      name: file.name,
-      kind,
-      mimeType: file.type || 'video/mp4',
-      dataUrl: objectUrl,
-      sizeLabel: formatFileSize(file.size),
-      createdAtISO: nowISO,
-      ephemeral: true,
+      id, name: file.name, kind,
+      mimeType: file.type || (kind === 'gif' ? 'image/gif' : 'image/jpeg'),
+      dataUrl: await readAsDataUrl(file), sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
     };
   }
-
-  let dataUrl = await readAsDataUrl(file);
-  if (kind === 'image' && file.size > 350 * 1024) {
-    dataUrl = await compressImageDataUrl(dataUrl);
-  }
-
+  const localBlobId = crypto.randomUUID();
+  const dataUrl = await persistLocalMedia(file, localBlobId);
   return {
-    id,
-    name: file.name,
-    kind,
+    id, name: file.name, kind,
     mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
-    dataUrl,
-    sizeLabel: formatFileSize(file.size),
-    createdAtISO: nowISO,
+    dataUrl, sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
+    ephemeral: true, localBlobId, syncStatus: 'local-only',
   };
 }
 
@@ -159,12 +234,51 @@ export function getEntityMedia(entityId: string): MediaAttachment[] {
 export function saveEntityMedia(entityId: string, attachments: MediaAttachment[]): void {
   if (!entityId || attachments.length === 0) return;
   const reg = readRegistry();
-  reg[entityId] = attachments.map((a) =>
-    a.ephemeral ? { ...a, dataUrl: '' } : a
-  );
+  reg[entityId] = attachments.map((a) => a.ephemeral ? { ...a, dataUrl: '' } : a);
   writeRegistry(reg);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sportpro-media-updated', { detail: { entityId } }));
+  }
+}
+
+function migrateMediaReferences(value: unknown, institutionId: string): Promise<boolean> {
+  if (!value || typeof value !== 'object') return Promise.resolve(false);
+  if (Array.isArray(value)) {
+    return Promise.all(value.map((item) => migrateMediaReferences(item, institutionId)))
+      .then((changed) => changed.some(Boolean));
+  }
+  const record = value as Record<string, unknown>;
+  const localBlobId = typeof record.localBlobId === 'string' ? record.localBlobId : '';
+  if (localBlobId && typeof record.id === 'string' && typeof record.name === 'string') {
+    return readLocalBlob(localBlobId).then(async (blob) => {
+      if (!blob) return false;
+      const storagePath = await uploadCloudFile({
+        institutionId, area: 'media_attachments', file: blob,
+        name: String(record.name || 'archivo'),
+      });
+      record.storagePath = storagePath;
+      record.dataUrl = '';
+      record.ephemeral = false;
+      delete record.syncStatus;
+      return true;
+    }).catch(() => false);
+  }
+  return Promise.all(Object.values(record).map((item) => migrateMediaReferences(item, institutionId)))
+    .then((changed) => changed.some(Boolean));
+}
+
+export async function migrateLocalMediaReferences(institutionId: string): Promise<void> {
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (!key || !isCloudDataKey(key, institutionId)) continue;
+    const raw = localStorage.getItem(key);
+    if (!raw || !raw.includes('localBlobId')) continue;
+    try {
+      const value: unknown = JSON.parse(raw);
+      if (await migrateMediaReferences(value, institutionId)) setCloudLocalItem(key, JSON.stringify(value));
+    } catch {
+      // Leave the local copy intact so the user can retry synchronization later.
+    }
   }
 }
 

@@ -14,6 +14,7 @@ import {
   MediaKind,
   fileToMediaAttachment,
   getEntityMedia,
+  resolveMediaAttachmentUrl,
   urlToMediaAttachment,
 } from '../lib/mediaUtils';
 
@@ -43,15 +44,31 @@ export const MediaAttachmentUploader: React.FC<MediaAttachmentUploaderProps> = (
   const [urlKind, setUrlKind] = useState<MediaKind>('image');
   const [previewItem, setPreviewItem] = useState<MediaAttachment | null>(null);
   const [loading, setLoading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all(attachments.map(async (item) => [item.id, await resolveMediaAttachmentUrl(item)] as const))
+      .then((entries) => { if (active) setResolvedUrls(Object.fromEntries(entries)); })
+      .catch(() => { if (active) setResolvedUrls({}); });
+    return () => { active = false; };
+  }, [attachments]);
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setLoading(true);
+    setUploadError('');
     try {
       const remaining = Math.max(0, maxItems - attachments.length);
       const selected = Array.from(files).slice(0, remaining);
       const converted = await Promise.all(selected.map((f) => fileToMediaAttachment(f)));
       onChange([...attachments, ...converted]);
+      if (converted.some((item) => item.syncStatus === 'local-only')) {
+        setUploadError('Archivo guardado en este dispositivo; la nube no respondió. Se intentará sincronizar cuando vuelva a estar disponible.');
+      }
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'No se pudo guardar el archivo.');
     } finally {
       setLoading(false);
     }
@@ -186,6 +203,8 @@ export const MediaAttachmentUploader: React.FC<MediaAttachmentUploaderProps> = (
         </div>
       )}
 
+      {uploadError && <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-600">{uploadError}</p>}
+
       {attachments.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
           {attachments.map((item) => (
@@ -200,9 +219,9 @@ export const MediaAttachmentUploader: React.FC<MediaAttachmentUploaderProps> = (
               >
                 {item.kind === 'video' ? (
                   <div className="h-20 bg-slate-950 flex items-center justify-center relative">
-                    {item.dataUrl ? (
+                    {(item.dataUrl || resolvedUrls[item.id]) ? (
                       <video
-                        src={item.dataUrl}
+                        src={item.dataUrl || resolvedUrls[item.id]}
                         muted
                         className="w-full h-full object-cover opacity-80"
                       />
@@ -211,7 +230,7 @@ export const MediaAttachmentUploader: React.FC<MediaAttachmentUploaderProps> = (
                   </div>
                 ) : (
                   <img
-                    src={item.dataUrl}
+                    src={item.dataUrl || resolvedUrls[item.id]}
                     alt={item.name}
                     referrerPolicy="no-referrer"
                     className="w-full h-20 object-cover"
@@ -254,6 +273,7 @@ export const MediaAttachmentGallery: React.FC<{
     entityId ? getEntityMedia(entityId) : []
   );
   const [previewItem, setPreviewItem] = useState<MediaAttachment | null>(null);
+  const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!entityId) return;
@@ -269,6 +289,13 @@ export const MediaAttachmentGallery: React.FC<{
   }, [entityId]);
 
   const items = attachments && attachments.length > 0 ? attachments : registryItems;
+  useEffect(() => {
+    let active = true;
+    void Promise.all(items.map(async (item) => [item.id, await resolveMediaAttachmentUrl(item)] as const))
+      .then((entries) => { if (active) setResolvedUrls(Object.fromEntries(entries)); })
+      .catch(() => { if (active) setResolvedUrls({}); });
+    return () => { active = false; };
+  }, [items]);
   if (!items || items.length === 0) return null;
 
   return (
@@ -286,14 +313,14 @@ export const MediaAttachmentGallery: React.FC<{
               <div
                 className={`${compact ? 'w-14 h-10' : 'w-20 h-14'} bg-slate-900 flex items-center justify-center relative`}
               >
-                {item.dataUrl ? (
-                  <video src={item.dataUrl} muted className="w-full h-full object-cover opacity-80" />
+                {(item.dataUrl || resolvedUrls[item.id]) ? (
+                  <video src={item.dataUrl || resolvedUrls[item.id]} muted className="w-full h-full object-cover opacity-80" />
                 ) : null}
                 <Play className="w-4 h-4 text-white absolute" />
               </div>
             ) : (
               <img
-                src={item.dataUrl}
+                src={item.dataUrl || resolvedUrls[item.id]}
                 alt={item.name}
                 referrerPolicy="no-referrer"
                 className={`${compact ? 'w-14 h-10' : 'w-20 h-14'} object-cover`}
@@ -318,6 +345,12 @@ export const MediaLightboxModal: React.FC<{
   item: MediaAttachment;
   onClose: () => void;
 }> = ({ item, onClose }) => {
+  const [resolvedUrl, setResolvedUrl] = useState(item.dataUrl);
+  useEffect(() => {
+    let active = true;
+    void resolveMediaAttachmentUrl(item).then((url) => { if (active) setResolvedUrl(url); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [item]);
   const modal = (
     <div
       className="fixed inset-0 z-[200] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
@@ -345,9 +378,9 @@ export const MediaLightboxModal: React.FC<{
 
         <div className="p-4 flex items-center justify-center bg-black/50 max-h-[75vh]">
           {item.kind === 'video' ? (
-            item.dataUrl ? (
+            resolvedUrl ? (
               <video
-                src={item.dataUrl}
+                src={resolvedUrl}
                 controls
                 autoPlay
                 className="max-h-[65vh] max-w-full rounded-lg"
@@ -359,7 +392,7 @@ export const MediaLightboxModal: React.FC<{
             )
           ) : (
             <img
-              src={item.dataUrl}
+              src={resolvedUrl}
               alt={item.name}
               referrerPolicy="no-referrer"
               className="max-h-[65vh] max-w-full object-contain rounded-lg"

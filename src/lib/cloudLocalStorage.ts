@@ -5,6 +5,7 @@ import {
 import { auth, db, getAuthBearerToken } from './firebase';
 import { registerCloudWrites } from './cloudLocalWrite';
 import { isCloudDataKey } from './cloudDataKeys';
+import { migrateLocalMediaReferences } from './mediaUtils';
 
 // Institution data only. Session, account and browser preference keys stay outside this bridge.
 type Manifest = { key: string; revision: string; parts: number };
@@ -160,6 +161,7 @@ export async function startCloud(id: string) {
       entries[key] = { revision: null, pending: true };
     }
     current = { institutionId: id, loading: false, entries };
+    void migrateLocalMediaReferences(id);
   } catch (err) {
     if (token !== generation) return;
     current = { institutionId: id, loading: false, entries: {}, error: err instanceof Error ? err.message : 'No se pudo leer la nube.' };
