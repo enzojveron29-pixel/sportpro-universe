@@ -2186,6 +2186,12 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const hasHitoAtCurrentTime = selectedPlayer.keypoints.some(
+                                    (keypoint) => Math.abs(keypoint.timeSec - currentTimeSec) < 0.3
+                                  );
+                                  const nextTimeSec = hasHitoAtCurrentTime
+                                    ? Math.min(activeStage.durationSec, currentTimeSec + 0.5)
+                                    : currentTimeSec;
                                   const ev = evaluatedNow.players[selectedPlayer.id];
                                   const nx = ev ? ev.x : selectedPlayer.x;
                                   const nz = ev ? ev.z : selectedPlayer.z;
@@ -2196,10 +2202,10 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                         ? {
                                             ...p,
                                             keypoints: [
-                                              ...p.keypoints.filter((k) => Math.abs(k.timeSec - currentTimeSec) >= 0.3),
+                                              ...p.keypoints.filter((k) => Math.abs(k.timeSec - nextTimeSec) >= 0.3),
                                               {
                                                 id: `kp_${Date.now().toString(36)}`,
-                                                timeSec: Number(currentTimeSec.toFixed(1)),
+                                                timeSec: Number(nextTimeSec.toFixed(1)),
                                                 x: nx,
                                                 z: nz,
                                                 action: newKeypointAction,
@@ -2210,6 +2216,8 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                     ),
                                   }));
                                 }}
+                                disabled={currentTimeSec >= activeStage.durationSec && selectedPlayer.keypoints.some((keypoint) => Math.abs(keypoint.timeSec - currentTimeSec) < 0.3)}
+                                title="Agrega una acción en la línea de tiempo; si ya hay un hito, crea el siguiente medio segundo después."
                                 className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold cursor-pointer whitespace-nowrap"
                               >
                                 + Agregar
