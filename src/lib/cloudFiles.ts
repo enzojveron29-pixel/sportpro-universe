@@ -54,9 +54,15 @@ async function uploadSupabaseFile(institution: string, file: Blob, name: string,
 }
 async function readSupabaseFile(path: string): Promise<Blob> {
   const [institution, id] = parseSupabasePath(path);
-  const meta = await mediaRequest(institution, id) as { mime: string; size_bytes?: number; parts: number };
+  const meta = await mediaRequest(institution, id) as { mime: string; size_bytes?: number | string; parts: number };
   if (!Number.isInteger(meta.parts) || meta.parts < 1 || meta.parts > 100) {
     throw new Error('El video guardado en Supabase tiene metadatos inválidos.');
+  }
+  // PostgreSQL bigint values are serialized as strings by the server driver.
+  // Normalize before comparing so valid cloud videos are not reported as truncated.
+  const expectedSize = Number(meta.size_bytes);
+  if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > MAX_BYTES) {
+    throw new Error('El video guardado en Supabase tiene un tamaño inválido.');
   }
   const parts: BlobPart[] = [];
   for (let start = 0; start < meta.parts; start += 6) {
@@ -71,7 +77,7 @@ async function readSupabaseFile(path: string): Promise<Blob> {
     }
   }
   const blob = new Blob(parts, { type: meta.mime || 'video/mp4' });
-  if (meta.size_bytes && blob.size !== meta.size_bytes) {
+  if (blob.size !== expectedSize) {
     throw new Error('El video recibido quedó incompleto. Reintentá cargarlo desde la biblioteca.');
   }
   return blob;
