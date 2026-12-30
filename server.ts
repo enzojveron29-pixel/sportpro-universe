@@ -542,7 +542,7 @@ export async function createServer() {
   app.use('/api', createSupabaseStoreMiddleware(() => cloudHooks));
   const globalJsonParser = express.json({ limit: '1mb' });
   app.use((req: Request, res: Response, next) => {
-    if (req.path === '/api/ai/analyze-exercise-video') {
+    if (req.path === '/api/ai/analyze-exercise-video' || req.path === '/api/videolab/ai/analyze') {
       next();
       return;
     }
@@ -11976,7 +11976,7 @@ export async function createServer() {
     res.json({ available: Boolean(process.env.GEMINI_API_KEY?.trim() && process.env.VIDEOLAB_AI_FREE_TIER_CONFIRMED === 'true') });
   });
 
-  app.post('/api/videolab/ai/analyze', async (req: Request, res: Response) => {
+  app.post('/api/videolab/ai/analyze', express.json({ limit: '6mb' }), async (req: Request, res: Response) => {
     if (process.env.VIDEOLAB_AI_FREE_TIER_CONFIRMED !== 'true') {
       res.status(503).json({ error: 'La IA externa está desactivada hasta confirmar una cuenta de nivel gratuito. El resumen local sigue disponible.' });
       return;
@@ -11994,6 +11994,7 @@ export async function createServer() {
       taskType?: 'qa' | 'tactical_report' | 'player_report' | 'rival_report' | 'suggest_clips' | 'analyze_frame';
       prompt?: string;
       frameBase64Jpeg?: string;
+      framesBase64Jpeg?: Array<{ timestampSec?: number; data?: string }>;
       videoTimestampLabel?: string;
       context?: Record<string, unknown>;
     };
@@ -12004,7 +12005,7 @@ export async function createServer() {
     const contextObj = body.context && typeof body.context === 'object' ? body.context : {};
 
     const taskGuidance: Record<string, string> = {
-      qa: 'Responde la consulta técnica del cuerpo técnico basándote EXCLUSIVAMENTE en los eventos etiquetados, metadatos del partido, notas tácticas y (si se adjunta) el fotograma real provisto.',
+      qa: 'Responde la consigna específica del entrenador usando la secuencia de fotogramas con timestamp, clips, plantel y tracking. Evalúa solo lo que permita la evidencia y precisa límites de identificación o medición.',
       tactical_report: 'Redacta un informe táctico colectivo estructurado citando únicamente clips, marcas de tiempo y observaciones presentes en el contexto.',
       player_report: 'Redacta un informe de evaluación individual del jugador usando solamente los clips, acciones etiquetadas y notas vinculadas en el contexto.',
       rival_report: 'Redacta un informe de scouting del rival citando patrones y clips reales registrados en el proyecto.',
@@ -12014,11 +12015,16 @@ export async function createServer() {
 
     const systemInstruction = [
       'Eres el Analista Táctico Senior de VideoLab PRO (plataforma SportPro).',
+      'Analiza la consigna concreta del entrenador y cruza la secuencia visual con los clips, el plantel y las muestras de tracking disponibles.',
       'REGLAS ESTRICTAS ANTI-ALUCINACIÓN:',
-      '1. Nunca inventes goles, minutos, porcentajes, distancias recorridas, velocidades ni eventos que NO aparezcan en el JSON de contexto o en el fotograma adjunto.',
-      '2. Si no hay suficientes clips o eventos etiquetados para calcular algo, indícalo claramente en dataGaps.',
-      '3. Cuando menciones una acción o jugada, cita el timestamp o clip exacto del contexto.',
-      '4. Responde siempre en español técnico deportivo claro y estructurado en JSON.',
+      '1. No inventes jugadores, dorsales, eventos, goles, conteos, porcentajes, distancias ni velocidades que no estén respaldados por fotogramas o datos del contexto.',
+      '2. Los fotogramas son muestras separadas, no video continuo: úsalos para describir posiciones visibles y cambios entre esas muestras; no afirmes que viste cada acción intermedia.',
+      '3. Para respetar la posición de un central, revisa solo lo visible: altura de la línea, cobertura, relación con el compañero y perfil corporal. Si no puedes identificar con seguridad al jugador, dilo.',
+      '4. Para dirección de pases, usa origen y destino etiquetados o claramente visibles. No asumas hacia qué arco ataca cada equipo si no se especificó.',
+      '5. Cuenta pases, recepciones, recuperaciones y tiros desde clips etiquetados o evidencia visual inequívoca. Separa los conteos registrados de las estimaciones visuales.',
+      '6. Para velocidad, usa muestras de tracking con tiempo y coordenadas. xPct/yPct son porcentajes de la cancha: puedes derivar cambio normalizado por segundo, pero no km/h ni metros sin dimensiones y calibración.',
+      '7. Cita timestamps de fotogramas o clips para cada conclusión concreta. Señala qué evidencia falta en dataGaps.',
+      '8. Responde en español deportivo claro, distingue observación de inferencia y completa el JSON solicitado.',
     ].join('\n');
 
     try {
@@ -12036,6 +12042,18 @@ export async function createServer() {
             data: cleanB64,
           },
         });
+      }
+
+      const visualFrames = Array.isArray(body.framesBase64Jpeg) ? body.framesBase64Jpeg.slice(0, 8) : [];
+      for (const [index, frame] of visualFrames.entries()) {
+        if (!frame || typeof frame.data !== 'string') continue;
+        const cleanB64 = frame.data.replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
+        if (cleanB64.length < 50 || cleanB64.length > 1_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanB64)) continue;
+        const timestamp = Number(frame.timestampSec);
+        const timeLabel = Number.isFinite(timestamp)
+          ? `${Math.floor(timestamp / 60).toString().padStart(2, '0')}:${Math.floor(timestamp % 60).toString().padStart(2, '0')}` : '';
+        parts.push({ text: `FOTOGRAMA DE SECUENCIA ${index + 1}${timeLabel ? ` · ${timeLabel}` : ''}. Compáralo con los demás fotogramas en orden temporal.` });
+        parts.push({ inlineData: { mimeType: 'image/jpeg', data: cleanB64 } });
       }
 
       parts.push({
