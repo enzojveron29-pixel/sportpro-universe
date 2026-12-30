@@ -2,7 +2,7 @@
 
 Los instaladores publicados aquí abren la aplicación alojada en Vercel. Necesitan conexión a internet; las cuentas y archivos nuevos se guardan en los servicios cloud configurados por la app.
 
-- Windows x64: `release/windows/SPORTPRO-UNIVERSE-Windows-1.0.0-Setup.exe`.
+- Windows x64: `release/windows/SPORTPRO-UNIVERSE-Windows-1.0.1-Setup.exe`.
 - Android: `android/app-release-signed.apk` (Android 7.0 o posterior).
 - Google Play: `android/app-release-bundle.aab`.
 

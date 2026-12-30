@@ -1,6 +1,6 @@
 {
   "name": "sportpro-universe-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "SPORTPRO UNIVERSE conectado a la nube",
   "author": "SPORTPRO UNIVERSE",
@@ -41,7 +41,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "SPORTPRO UNIVERSE"
