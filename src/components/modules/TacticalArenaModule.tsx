@@ -364,6 +364,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
   const [snapToGrid, setSnapToGrid] = useState(false);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntityRef | null>(null);
   const [newKeypointAction, setNewKeypointAction] = useState<PlayerActionType>('correr');
+  const [newKeypointDirection, setNewKeypointDirection] = useState<'derecha' | 'izquierda' | 'arriba' | 'abajo' | 'arriba-derecha' | 'arriba-izquierda' | 'abajo-derecha' | 'abajo-izquierda'>('derecha');
 
   // Timeline / Sequential Simulation State
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
@@ -2183,34 +2184,65 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                   <option key={action} value={action}>{action}</option>
                                 ))}
                               </select>
+                              <select
+                                value={newKeypointDirection}
+                                onChange={(event) => setNewKeypointDirection(event.target.value as typeof newKeypointDirection)}
+                                aria-label="Dirección del nuevo hito"
+                                title="Elegí hacia dónde va a correr el jugador"
+                                className="max-w-[92px] bg-[#121722] border border-slate-700 rounded px-1 py-0.5 text-[9px] text-slate-200"
+                              >
+                                <option value="derecha">→ Derecha</option>
+                                <option value="izquierda">← Izquierda</option>
+                                <option value="arriba">↑ Arriba</option>
+                                <option value="abajo">↓ Abajo</option>
+                                <option value="arriba-derecha">↗ Arriba der.</option>
+                                <option value="arriba-izquierda">↖ Arriba izq.</option>
+                                <option value="abajo-derecha">↘ Abajo der.</option>
+                                <option value="abajo-izquierda">↙ Abajo izq.</option>
+                              </select>
                               <button
                                 type="button"
                                 onClick={() => {
                                   const ev = evaluatedNow.players[selectedPlayer.id];
-                                  const nx = ev ? ev.x : selectedPlayer.x;
-                                  const nz = ev ? ev.z : selectedPlayer.z;
+                                  const currentX = ev ? ev.x : selectedPlayer.x;
+                                  const currentZ = ev ? ev.z : selectedPlayer.z;
                                   const durationSec = Math.max(1, activeStage.durationSec);
-                                  const anchorTimeSec = Math.min(currentTimeSec, durationSec);
-                                  const latestAllowedAnchor = Math.max(0, durationSec - Math.min(2, durationSec));
-                                  const effectiveAnchorTime = Math.min(anchorTimeSec, latestAllowedAnchor);
-                                  const travelDuration = Math.min(2, durationSec - effectiveAnchorTime);
-                                  const nextTimeSec = effectiveAnchorTime + travelDuration;
-                                  const destinationX = nx <= 90 ? Math.min(98, nx + 8) : Math.max(2, nx - 8);
-                                  const existingKeypoints = selectedPlayer.keypoints || [];
-                                  const anchor = existingKeypoints.find(
-                                    (keypoint) => Math.abs(keypoint.timeSec - effectiveAnchorTime) < 0.05
-                                  ) || {
+                                  const existingKeypoints = [...(selectedPlayer.keypoints || [])].sort((a, b) => a.timeSec - b.timeSec);
+                                  const lastKeypoint = existingKeypoints.at(-1);
+                                  const useLastPoint = Boolean(lastKeypoint && (lastKeypoint.timeSec >= currentTimeSec || currentTimeSec >= durationSec - 0.05));
+                                  const anchorTimeSec = useLastPoint
+                                    ? lastKeypoint!.timeSec
+                                    : Math.min(currentTimeSec, durationSec);
+                                  const anchorX = useLastPoint ? lastKeypoint!.x : currentX;
+                                  const anchorZ = useLastPoint ? lastKeypoint!.z : currentZ;
+                                  const anchor = existingKeypoints.find((keypoint) => Math.abs(keypoint.timeSec - anchorTimeSec) < 0.05) || {
                                     id: `kp_start_${Date.now().toString(36)}`,
-                                    timeSec: Number(effectiveAnchorTime.toFixed(2)),
-                                    x: nx,
-                                    z: nz,
+                                    timeSec: Number(anchorTimeSec.toFixed(2)),
+                                    x: anchorX,
+                                    z: anchorZ,
                                     action: 'quieto' as PlayerActionType,
                                   };
+                                  const nextTimeSec = Math.min(durationSec, anchorTimeSec + Math.min(2, durationSec));
+                                  if (nextTimeSec <= anchorTimeSec + 0.05) {
+                                    showToast('No queda tiempo en esta etapa para agregar otro hito. Aumentá la duración o elegí otra etapa.');
+                                    return;
+                                  }
+                                  const directionDelta: Record<typeof newKeypointDirection, [number, number]> = {
+                                    derecha: [10, 0],
+                                    izquierda: [-10, 0],
+                                    arriba: [0, -10],
+                                    abajo: [0, 10],
+                                    'arriba-derecha': [8, -8],
+                                    'arriba-izquierda': [-8, -8],
+                                    'abajo-derecha': [8, 8],
+                                    'abajo-izquierda': [-8, 8],
+                                  };
+                                  const [deltaX, deltaZ] = directionDelta[newKeypointDirection];
                                   const destination = {
                                     id: `kp_${Date.now().toString(36)}`,
                                     timeSec: Number(nextTimeSec.toFixed(2)),
-                                    x: destinationX,
-                                    z: nz,
+                                    x: Math.max(2, Math.min(98, anchor.x + deltaX)),
+                                    z: Math.max(2, Math.min(98, anchor.z + deltaZ)),
                                     action: newKeypointAction,
                                   };
                                   commitProject((prev) => ({
@@ -2222,7 +2254,6 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                             keypoints: [
                                               ...(p.keypoints || []).filter(
                                                 (keypoint) =>
-                                                  Math.abs(keypoint.timeSec - anchor.timeSec) >= 0.05 &&
                                                   Math.abs(keypoint.timeSec - destination.timeSec) >= 0.05
                                               ),
                                               anchor,
@@ -2232,10 +2263,10 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                         : p
                                     ),
                                   }));
-                                  showToast(`Recorrido agregado: ${anchor.timeSec.toFixed(1)}s → ${destination.timeSec.toFixed(1)}s.`);
+                                  showToast(`Hito ${existingKeypoints.length + 1} agregado: ${anchor.timeSec.toFixed(1)}s → ${destination.timeSec.toFixed(1)}s (${newKeypointDirection}).`);
                                 }}
                                 disabled={activeStage.durationSec <= 0.1}
-                                title="Crea o conserva una posición de inicio y agrega un destino hasta 2 segundos después para que el jugador recorra la cancha al reproducir."
+                                title="Agrega otro hito después del último; la dirección seleccionada define el siguiente tramo."
                                 className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold cursor-pointer whitespace-nowrap"
                               >
                                 + Agregar
@@ -2243,6 +2274,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                             </div>
                           )}
                         </div>
+                        <p className="text-[9px] text-slate-500">Para cambiar un tramo ya creado, tocá su tiempo y arrastrá al jugador a la nueva posición.</p>
                         <div className="space-y-1 max-h-36 overflow-y-auto">
                           {selectedPlayer.keypoints.map((kp) => (
                             <div
