@@ -390,7 +390,10 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
     })();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      for (const asset of legacyAssets) migratingMediaAssetsRef.current.delete(`${activeInstitution.id}:${asset.id}`);
+    };
   }, [activeInstitution.id, mediaLibrary, sendQuickToast, setMediaLibrary]);
 
   useEffect(() => {
