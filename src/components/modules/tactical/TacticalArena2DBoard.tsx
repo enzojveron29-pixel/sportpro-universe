@@ -375,16 +375,29 @@ export const TacticalArena2DBoard: React.FC<TacticalArena2DBoardProps> = ({
                   setDragging({ type: 'object', id: obj.id });
                 }
               }}
-              style={{
-                left: `${obj.x}%`,
-                top: `${obj.z}%`,
-                borderColor: isSel ? '#2B8499' : obj.color,
-                backgroundColor: `${obj.color}33`,
-              }}
+              style={{ left: `${obj.x}%`, top: `${obj.z}%` }}
               title={obj.label}
-              className="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold text-white cursor-grab active:cursor-grabbing z-10 whitespace-nowrap"
+              aria-label={obj.label}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing z-10 ${
+                isSel ? 'drop-shadow-[0_0_5px_rgba(34,211,238,0.9)]' : ''
+              }`}
             >
-              {obj.kind.slice(0, 4).toUpperCase()}
+              {obj.kind === 'cono' ? (
+                <svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true">
+                  <ellipse cx="13" cy="27" rx="10" ry="2" fill="#000" opacity=".32" />
+                  <path d="M3 23.5 10 5.2a3.15 3.15 0 0 1 6 0l7 18.3Z" fill={obj.color} stroke={isSel ? '#67e8f9' : '#fff'} strokeWidth="1.5" />
+                  <path d="m7.1 17.8 11.8-.1 2.1 5.8H4.9Z" fill="#fff" opacity=".88" />
+                  <path d="M10 5.4a3.15 3.15 0 0 1 6 0l1.1 3H8.9Z" fill="#fff" opacity=".75" />
+                  <ellipse cx="13" cy="24" rx="10" ry="2.4" fill={obj.color} stroke={isSel ? '#67e8f9' : '#fff'} strokeWidth="1.5" />
+                </svg>
+              ) : (
+                <span
+                  style={{ borderColor: isSel ? '#67e8f9' : obj.color, backgroundColor: `${obj.color}33` }}
+                  className="px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold text-white whitespace-nowrap"
+                >
+                  {obj.kind.slice(0, 4).toUpperCase()}
+                </span>
+              )}
             </button>
           );
         })}

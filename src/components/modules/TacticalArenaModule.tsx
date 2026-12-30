@@ -363,6 +363,7 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
   const [drawColor, setDrawColor] = useState('#C83246');
   const [snapToGrid, setSnapToGrid] = useState(false);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntityRef | null>(null);
+  const [newKeypointAction, setNewKeypointAction] = useState<PlayerActionType>('correr');
 
   // Timeline / Sequential Simulation State
   const [currentTimeSec, setCurrentTimeSec] = useState(0);
@@ -2168,42 +2169,52 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
 
                       {/* Keypoint Timeline Editor for Selected Player */}
                       <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-1">
                           <span className="font-semibold text-slate-300">Hitos de Movimiento</span>
                           {!readOnly && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const ev = evaluatedNow.players[selectedPlayer.id];
-                                const nx = ev ? ev.x : selectedPlayer.x;
-                                const nz = ev ? ev.z : selectedPlayer.z;
-                                commitProject((prev) => ({
-                                  ...prev,
-                                  players: prev.players.map((p) =>
-                                    p.id === selectedPlayer.id
-                                      ? {
-                                          ...p,
-                                          keypoints: [
-                                            ...p.keypoints.filter(
-                                              (k) => Math.abs(k.timeSec - currentTimeSec) >= 0.3
-                                            ),
+                            <div className="flex items-center gap-1">
+                              <select
+                                value={newKeypointAction}
+                                onChange={(event) => setNewKeypointAction(event.target.value as PlayerActionType)}
+                                aria-label="Acción del nuevo hito"
+                                className="max-w-[92px] bg-[#121722] border border-slate-700 rounded px-1 py-0.5 text-[9px] text-slate-200"
+                              >
+                                  {(['caminar', 'correr', 'esprintar', 'girar', 'recibir', 'pasar', 'conducir', 'patear', 'saltar', 'marcar', 'desmarcarse', 'quieto'] as PlayerActionType[]).map((action) => (
+                                  <option key={action} value={action}>{action}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const ev = evaluatedNow.players[selectedPlayer.id];
+                                  const nx = ev ? ev.x : selectedPlayer.x;
+                                  const nz = ev ? ev.z : selectedPlayer.z;
+                                  commitProject((prev) => ({
+                                    ...prev,
+                                    players: prev.players.map((p) =>
+                                      p.id === selectedPlayer.id
+                                        ? {
+                                            ...p,
+                                            keypoints: [
+                                              ...p.keypoints.filter((k) => Math.abs(k.timeSec - currentTimeSec) >= 0.3),
                                               {
                                                 id: `kp_${Date.now().toString(36)}`,
                                                 timeSec: Number(currentTimeSec.toFixed(1)),
                                                 x: nx,
                                                 z: nz,
-                                                action: 'correr' as PlayerActionType,
+                                                action: newKeypointAction,
                                               },
-                                          ].sort((a, b) => a.timeSec - b.timeSec),
-                                        }
-                                      : p
-                                  ),
-                                }));
-                              }}
-                              className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold cursor-pointer"
-                            >
-                              + Hito {currentTimeSec.toFixed(1)}s
-                            </button>
+                                            ].sort((a, b) => a.timeSec - b.timeSec),
+                                          }
+                                        : p
+                                    ),
+                                  }));
+                                }}
+                                className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold cursor-pointer whitespace-nowrap"
+                              >
+                                + Agregar
+                              </button>
+                            </div>
                           )}
                         </div>
                         <div className="space-y-1 max-h-36 overflow-y-auto">

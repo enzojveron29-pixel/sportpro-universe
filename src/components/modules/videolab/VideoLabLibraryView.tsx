@@ -273,7 +273,6 @@ export const VideoLabLibraryView: React.FC<VideoLabLibraryViewProps> = ({
           archived: false,
           lastOpenedAtISO: now,
           storageMode: uploaded.storageMode,
-          localMediaKey: uploaded.localMediaKey,
           storagePath: uploaded.storagePath,
           mimeType: pickedFile.type || 'video/mp4',
           sizeBytes: pickedFile.size,
