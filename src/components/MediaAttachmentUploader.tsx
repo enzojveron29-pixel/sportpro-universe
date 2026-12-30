@@ -65,7 +65,8 @@ export const MediaAttachmentUploader: React.FC<MediaAttachmentUploaderProps> = (
       const converted = await Promise.all(selected.map((f) => fileToMediaAttachment(f)));
       onChange([...attachments, ...converted]);
       if (converted.some((item) => item.syncStatus === 'local-only')) {
-        setUploadError('Archivo guardado en este dispositivo; la nube no respondió. Se intentará sincronizar cuando vuelva a estar disponible.');
+        const failed = converted.find((item) => item.syncStatus === 'local-only');
+        setUploadError(`Guardado en este dispositivo; pendiente de nube. ${failed?.syncError || ''}`);
       }
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'No se pudo guardar el archivo.');

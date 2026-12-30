@@ -16,6 +16,7 @@ export interface MediaAttachment {
   storagePath?: string;
   localBlobId?: string;
   syncStatus?: 'local-only';
+  syncError?: string;
 }
 
 const REGISTRY_KEY = 'sportpro_entity_media_registry_v1';
@@ -59,9 +60,8 @@ async function readLocalBlob(id: string): Promise<Blob | null> {
 }
 
 export async function resolveMediaAttachmentUrl(item: MediaAttachment): Promise<string> {
-  if (item.dataUrl) return item.dataUrl;
   const cacheKey = item.storagePath || item.localBlobId;
-  if (!cacheKey) return '';
+  if (!cacheKey) return item.dataUrl || '';
   const cached = resolvedUrls.get(cacheKey);
   if (cached) return cached;
   const url = item.storagePath
@@ -160,6 +160,7 @@ export async function fileToMediaAttachment(file: File): Promise<MediaAttachment
         mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
         dataUrl, sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
         ephemeral: true, localBlobId, syncStatus: 'local-only',
+        syncError: error instanceof Error ? error.message : 'No se pudo subir a la nube.',
       };
     }
   }
@@ -177,7 +178,7 @@ export async function fileToMediaAttachment(file: File): Promise<MediaAttachment
     id, name: file.name, kind,
     mimeType: file.type || (kind === 'gif' ? 'image/gif' : kind === 'video' ? 'video/mp4' : 'image/jpeg'),
     dataUrl, sizeLabel: formatFileSize(file.size), createdAtISO: nowISO,
-    ephemeral: true, localBlobId, syncStatus: 'local-only',
+    ephemeral: true, localBlobId, syncStatus: 'local-only', syncError: 'La nube aún no está conectada.',
   };
 }
 
@@ -260,6 +261,7 @@ function migrateMediaReferences(value: unknown, institutionId: string): Promise<
       record.dataUrl = '';
       record.ephemeral = false;
       delete record.syncStatus;
+      delete record.syncError;
       return true;
     }).catch(() => false);
   }
