@@ -279,6 +279,7 @@ export async function callVideoLabAIAnalyze(payload: {
   taskType: 'qa' | 'tactical_report' | 'player_report' | 'rival_report' | 'suggest_clips' | 'analyze_frame';
   prompt: string;
   frameBase64Jpeg?: string;
+  framesBase64Jpeg?: Array<{ timestampSec: number; data: string }>;
   videoTimestampLabel?: string;
   context: Record<string, unknown>;
 }): Promise<VideoLabAIResult> {

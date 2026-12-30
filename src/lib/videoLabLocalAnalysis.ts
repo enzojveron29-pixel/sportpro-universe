@@ -1,4 +1,4 @@
-import type { VideoLabEventClip, VideoLabVideoAsset } from '../types/videolab';
+import type { VideoLabEventClip, VideoLabTrackingSample, VideoLabVideoAsset } from '../types/videolab';
 import type { VideoLabAIResult } from './videolabStorage';
 import { formatTimecode } from './videoLabUtils';
 
@@ -41,10 +41,12 @@ function readFrameColors(dataUrl: string): Promise<{ brightness: number; green: 
 
 export async function analyzeVideoLabLocally(input: {
   task: VideoLabTask; prompt: string; video: VideoLabVideoAsset; clips: VideoLabEventClip[];
+  trackingSamples?: VideoLabTrackingSample[];
   frame?: string | null; frameTime?: number | null;
 }): Promise<VideoLabAIResult> {
   const { task, video, frame, frameTime } = input;
   const clips = input.clips.filter(c => c.videoId === video.id);
+  const tracking = (input.trackingSamples || []).filter(s => s.videoId === video.id);
   const words = normalize(input.prompt).match(/[a-z0-9]+/g)?.filter(w => w.length > 2 && !stopWords.has(w)) || [];
   const scored = clips.map(clip => {
     const text = clipText(clip);
@@ -60,6 +62,57 @@ export async function analyzeVideoLabLocally(input: {
     ? 'En ' + video.title + ' hay ' + relevant.length + ' eventos coincidentes. ' + breakdown + '.'
     : clips.length ? 'No encontré etiquetas o notas que coincidan con la consulta. Probá con el nombre de una acción o jugador.'
       : 'Todavía no hay eventos etiquetados para este video. Marcá jugadas para generar un análisis basado en registros.';
+  const actionPatterns: Array<{ label: string; pattern: RegExp }> = [
+    { label: 'pases', pattern: /\bpase(?:s)?\b|\bpassing\b/ },
+    { label: 'recepciones', pattern: /\brecep(?:cion|ciones|ciones|tions?)\b|control orientado|primer toque/ },
+    { label: 'recuperaciones', pattern: /\brecuper(?:acion|aciones|o|a)\b|robo de balon|intercepcion/ },
+    { label: 'tiros al arco', pattern: /\btiro(?:s)?\b|remate(?:s)?|disparo(?:s)?|shot(?:s)?/ },
+  ];
+  const actionCounts = actionPatterns.map(({ label, pattern }) => ({
+    label,
+    count: clips.filter(c => pattern.test(clipText(c))).length,
+  }));
+  const requestedActions = actionCounts.filter(({ label }) => normalize(input.prompt).includes(label.split(' ')[0]));
+  if (requestedActions.length) {
+    summary += ' Registros etiquetados: ' + requestedActions.map(a => `${a.label} ${a.count}`).join(' · ') + '.';
+  }
+
+  const speedRequested = /velocidad|rapidez|cambio de ritmo|sprint/.test(normalize(input.prompt));
+  const rates: number[] = [];
+  if (speedRequested && tracking.length > 1) {
+    const byPlayer = new Map<string, VideoLabTrackingSample[]>();
+    tracking.forEach(sample => {
+      const key = sample.playerId || sample.playerLabel;
+      byPlayer.set(key, [...(byPlayer.get(key) || []), sample]);
+    });
+    byPlayer.forEach(samples => {
+      samples.sort((a, b) => a.timeSec - b.timeSec);
+      for (let i = 1; i < samples.length; i += 1) {
+        const a = samples[i - 1], b = samples[i];
+        const dt = b.timeSec - a.timeSec;
+        if (dt > 0 && dt <= 10) rates.push(Math.hypot(b.x - a.x, b.y - a.y) / dt);
+      }
+    });
+  }
+  if (speedRequested && rates.length) {
+    const average = rates.reduce((sum, value) => sum + value, 0) / rates.length;
+    const peak = Math.max(...rates);
+    summary += ` Velocidad normalizada del tracking: promedio ${average.toFixed(2)} y máximo ${peak.toFixed(2)} puntos porcentuales de cancha por segundo, en ${rates.length} intervalos.`;
+    gaps.push('La velocidad se deriva de coordenadas de tracking y no está calibrada a metros; no equivale a km/h ni permite confirmar un sprint real.');
+  } else if (speedRequested) {
+    gaps.push('No hay suficientes muestras temporales de tracking para estimar velocidad. Registrá al mismo jugador en dos o más posiciones con su tiempo.');
+  }
+  if (/central|zaguero|defensor/.test(normalize(input.prompt))) {
+    const roleClips = clips.filter(c => /central|zaguero|defensor/.test(clipText(c)));
+    if (roleClips.length) {
+      summary += ` Hay ${roleClips.length} clips cuyas etiquetas o notas nombran a un central/defensor.`;
+    } else {
+      gaps.push('Las etiquetas y notas disponibles no identifican explícitamente al central; el análisis local no puede verificar su posición en el campo.');
+    }
+  }
+  if (tracking.length) {
+    gaps.push('El modo local resume coordenadas registradas; no reconoce automáticamente jugadores, balón ni acciones en el video.');
+  }
   if (task === 'qa' && relevant.length && /donde|zona|sector|ubicacion/.test(normalize(input.prompt))) {
     const zones = [0, 0, 0];
     relevant.forEach(c => { if (c.pitchPos && Number.isFinite(c.pitchPos.x)) zones[Math.max(0, Math.min(2, Math.floor(c.pitchPos.x / (100 / 3))))]++; });
@@ -93,6 +146,7 @@ export async function analyzeVideoLabLocally(input: {
     : relevant).slice(0, 12);
   const insights = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5)
     .map(([tag, n]) => tag + ': ' + n + ' registros etiquetados.');
+  actionCounts.filter(a => a.count > 0).forEach(a => insights.push(`${a.label}: ${a.count} clips etiquetados.`));
   return { model: 'Análisis local de registros', summary, verifiedObservations: observations,
     tacticalInsights: insights, suggestedClipIds: suggested.map(c => c.id), dataGaps: gaps,
     reportDraftMarkdown: ['# ' + video.title, summary, ...observations.map(o => '- ' + o.timestamp + ' · ' + o.observation),

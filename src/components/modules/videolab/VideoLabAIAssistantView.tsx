@@ -32,6 +32,7 @@ import {
 } from '../../../lib/videolabStorage';
 import { formatTimecode } from '../../../lib/videoLabUtils';
 import { analyzeVideoLabLocally, type VideoLabTask } from '../../../lib/videoLabLocalAnalysis';
+import { captureVideoFrameSequence } from '../../../lib/videoLabFrameSampling';
 
 interface VideoLabAIAssistantViewProps {
   activeVideo: VideoLabVideoAsset;
@@ -50,6 +51,29 @@ interface VideoLabAIAssistantViewProps {
   onProposeFrame: (timeSec: number, observation: string, evidenceSource: string) => void;
   onNotify: (msg: string) => void;
 }
+
+const tacticalQuestionExamples = [
+  {
+    label: 'Posición del central',
+    prompt: 'Revisa si el central que indico mantiene la línea, la cobertura del compañero y una distancia defensiva adecuada. Cita los momentos observables y separa lo confirmado de lo que no se distingue. Jugador/dorsal: ',
+  },
+  {
+    label: 'Dirección de los pases',
+    prompt: 'Analiza la dirección y progresión de los pases. Usa el origen y destino etiquetados o visibles, aclara hacia qué arco ataca el equipo y no deduzcas una dirección si no se puede establecer. Señala los timestamps.',
+  },
+  {
+    label: 'Pases y recepciones',
+    prompt: 'Resume pases y recepciones que estén registrados o sean claramente observables en la secuencia. Indica quién participa, resultado y timestamp; no cuentes una acción dos veces.',
+  },
+  {
+    label: 'Recuperaciones y tiros',
+    prompt: 'Revisa recuperaciones, pérdidas y tiros al arco. Distingue tiro de gol, atajada y remate desviado; cuenta solo eventos registrados o claramente visibles y cita cada evidencia.',
+  },
+  {
+    label: 'Velocidad del jugador',
+    prompt: 'Evalúa los cambios de ritmo del jugador indicado. Usa solo muestras de tracking con tiempo y coordenadas; informa velocidad normalizada de cancha por segundo, no km/h si no hay medidas y calibración. Jugador/dorsal: ',
+  },
+];
 
 export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = ({
   activeVideo,
@@ -73,13 +97,19 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<VideoLabAIResult | null>(null);
   const [includeCurrentFrame, setIncludeCurrentFrame] = useState(true);
+  const [includeSequence, setIncludeSequence] = useState(true);
+  const [sequenceWindowSec, setSequenceWindowSec] = useState(30);
   const [frameEvidence, setFrameEvidence] = useState<number | null>(null);
   const [externalAvailable, setExternalAvailable] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<'local' | 'external'>('local');
   useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/videolab/ai/status', { signal: controller.signal }).then(r => r.json())
-      .then((s: { available?: boolean }) => setExternalAvailable(s.available === true)).catch(() => undefined);
+      .then((s: { available?: boolean }) => {
+        const available = s.available === true;
+        setExternalAvailable(available);
+        if (available) setAnalysisMode('external');
+      }).catch(() => undefined);
     return () => controller.abort();
   }, []);
 
@@ -117,11 +147,21 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
     try {
       const { videoEl } = getVideoOrCanvasEl();
       const frameTime = videoEl && videoEl.readyState >= 2 ? videoEl.currentTime : null;
-      const frame = frameTime !== null && (includeCurrentFrame || taskType === 'analyze_frame') ? getCaptureFrameBase64() : null;
+      let frames: Array<{ timestampSec: number; data: string }> = [];
+      let visualEvidenceWarning = '';
+      if (taskType !== 'analyze_frame' && analysisMode === 'external' && externalAvailable && includeSequence && videoEl) {
+        try {
+          frames = await captureVideoFrameSequence(videoEl, sequenceWindowSec, 6);
+        } catch (error) {
+          visualEvidenceWarning = error instanceof Error ? error.message : 'No se pudo extraer la secuencia visual.';
+        }
+      }
+      const frame = frameTime !== null && (taskType === 'analyze_frame' || (includeCurrentFrame && frames.length === 0))
+        ? getCaptureFrameBase64() : null;
       if (taskType === 'analyze_frame' && !frame) throw new Error('Abrí un video reproducible y esperá a que cargue el fotograma.');
       if (analysisMode === 'local' || !externalAvailable) {
         const result = await analyzeVideoLabLocally({ task: taskType, prompt: customPrompt, video: activeVideo,
-          clips: videoClips, frame, frameTime });
+          clips: videoClips, trackingSamples: videoTracking, frame, frameTime });
         setAiResult(result);
         setFrameEvidence(taskType === 'analyze_frame' ? frameTime : null);
         return;
@@ -130,8 +170,15 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
         taskType,
         prompt: customPrompt,
         frameBase64Jpeg: frame || undefined,
+        framesBase64Jpeg: frames.length ? frames : undefined,
         videoTimestampLabel: formatTimecode(frameTime ?? currentTimeSec, true),
         context: {
+          analysisWindow: frames.length ? {
+            start: formatTimecode(frames[0].timestampSec, true),
+            end: formatTimecode(frames[frames.length - 1].timestampSec, true),
+            seconds: Math.max(0, frames[frames.length - 1].timestampSec - frames[0].timestampSec),
+            frameCount: frames.length,
+          } : null,
           video: {
             id: activeVideo.id,
             title: activeVideo.title,
@@ -143,30 +190,57 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
             dateISO: activeVideo.dateISO,
             durationSec: activeVideo.durationSec,
           },
+          roster: athletes.slice(0, 80).map((athlete) => ({
+            id: athlete.id,
+            name: athlete.fullName,
+            jerseyNumber: athlete.jerseyNumber || null,
+          })),
           clips: videoClips.map((c) => ({
             id: c.id,
             start: formatTimecode(c.startSec),
             end: formatTimecode(c.endSec),
+            timestampSec: c.timestampSec,
             tag: c.tag,
+            title: c.title,
             phase: c.phase,
             teamSide: c.teamSide,
             outcome: c.outcome,
             players: c.players,
+            playerIds: c.playerIds,
             description: c.description,
             comment: c.comment,
+            pitchPos: c.pitchPos || null,
+            endPitchPos: c.endPitchPos || null,
           })),
+          tracking: {
+            coordinateSystem: 'x e y van de 0 a 100 por ciento de la cancha; no son metros ni km/h.',
+            totalSamples: videoTracking.length,
+            includedSamples: Math.min(videoTracking.length, 300),
+            samples: videoTracking.slice(-300).map((sample) => ({
+              timeSec: sample.timeSec,
+              timestamp: formatTimecode(sample.timeSec, true),
+              playerId: sample.playerId || null,
+              player: sample.playerLabel,
+              teamSide: sample.teamSide,
+              xPct: sample.x,
+              yPct: sample.y,
+              source: sample.source,
+            })),
+          },
           tacticalAnalysis: tacticalAnalysis || null,
           rivalDossier: rivalDossier || null,
         },
       });
       setAiResult(result);
       setFrameEvidence(taskType === 'analyze_frame' && frame ? frameTime : null);
+      if (visualEvidenceWarning) setErrorMsg(`${visualEvidenceWarning} El informe se generó con los registros disponibles, sin esa secuencia visual.`);
     } catch (err) {
       if (analysisMode === 'external') {
         try {
           const video = getVideoOrCanvasEl().videoEl;
           const local = await analyzeVideoLabLocally({ task: taskType, prompt: customPrompt, video: activeVideo,
-            clips: videoClips, frame: taskType === 'analyze_frame' ? getCaptureFrameBase64() : undefined,
+            clips: videoClips, trackingSamples: videoTracking,
+            frame: taskType === 'analyze_frame' ? getCaptureFrameBase64() : undefined,
             frameTime: video?.readyState && video.readyState >= 2 ? video.currentTime : null });
           setAiResult(local);
           setFrameEvidence(taskType === 'analyze_frame' ? video?.currentTime ?? null : null);
@@ -264,19 +338,29 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
                 <span>Asistente Táctico IA (Grounded sobre Clips & Fotogramas)</span>
               </h2>
               <p className="text-xs text-slate-400">
-                Analiza únicamente los eventos reales etiquetados, fichas tácticas y fotogramas capturados del video activo.
+                Cruza clips, jugadores, coordenadas de tracking y una secuencia visual con timestamps del video activo.
               </p>
               <p className="mt-1 text-[11px] text-amber-300">{analysisMode === 'external' ? 'Las consultas envían el contexto al proveedor externo.' : 'Modo local: analiza etiquetas, notas y colores del fotograma en este dispositivo.'}</p>
             </div>
-            <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeCurrentFrame}
-                onChange={(e) => setIncludeCurrentFrame(e.target.checked)}
-                className="accent-[#3B7DDD]"
-              />
-              <span>Adjuntar fotograma ({formatTimecode(currentTimeSec)})</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-300">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={includeCurrentFrame}
+                  onChange={(e) => setIncludeCurrentFrame(e.target.checked)} className="accent-[#3B7DDD]" />
+                <span>Fotograma actual</span>
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={includeSequence}
+                  onChange={(e) => setIncludeSequence(e.target.checked)} className="accent-[#3B7DDD]" />
+                <span>Secuencia de 6 fotogramas</span>
+              </label>
+              {includeSequence && <label className="flex items-center gap-1.5">
+                <span>Tramo</span>
+                <select value={sequenceWindowSec} onChange={(e) => setSequenceWindowSec(Number(e.target.value))}
+                  className="rounded-md border border-white/15 bg-[#0B0F17] px-1.5 py-1 text-xs text-white" aria-label="Duración del tramo a revisar">
+                  <option value={10}>10 s</option><option value={30}>30 s</option><option value={60}>60 s</option>
+                </select>
+              </label>}
+            </div>
           </div>
           {externalAvailable && <label className="flex items-center gap-2 text-xs text-slate-300">
             Motor de análisis
@@ -334,7 +418,18 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
           </div>
 
           {/* Custom Question Form */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {tacticalQuestionExamples.map((example) => (
+              <button key={example.label} type="button" onClick={() => setPrompt(example.prompt)}
+                className="rounded-full border border-[#3B7DDD]/30 bg-[#3B7DDD]/10 px-2.5 py-1 text-[10px] text-blue-200 hover:bg-[#3B7DDD]/20">
+                {example.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-slate-500">
+            La secuencia empieza cerca del cursor del reproductor. Reubica el video para revisar otro tramo.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
               value={prompt}
@@ -344,7 +439,7 @@ export const VideoLabAIAssistantView: React.FC<VideoLabAIAssistantViewProps> = (
                   void runAnalysis('qa', prompt.trim());
                 }
               }}
-              placeholder="Ej: ¿Dónde sufrimos más intervalos defensivos según los clips etiquetados?"
+              placeholder="Ej: Revisa al central #4: línea, cobertura, perfil corporal y momentos donde pierde la posición..."
               className="flex-1 px-3 py-2 rounded-xl bg-[#0B0F17] border border-white/15 text-xs text-white"
             />
             <button
