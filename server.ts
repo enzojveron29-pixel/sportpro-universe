@@ -7,6 +7,7 @@ import os from 'os';
 import { createSupabaseStoreMiddleware, supabaseStoreEnabled } from './src/server/supabaseStore.ts';
 import { readReceiptParts, saveReceiptPart, RECEIPT_PART_BYTES } from './src/server/registrationReceipts.ts';
 import { cloudDocumentsRouter } from './src/server/cloudDocuments.ts';
+import { readSharedMedia, saveSharedMedia } from './src/server/sharedMedia.ts';
 import { institutionAccessRouter } from './src/server/institutionAccess.ts';
 import { physicalRecordsRouter } from './src/server/institutionRecords.ts';
 import crypto from 'crypto';
@@ -2301,7 +2302,7 @@ export async function createServer() {
   app.post(
     '/api/chat/upload',
     express.raw({ type: '*/*', limit: '16mb' }),
-    (req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
         const instId = getSafeId(String(req.headers['x-institution-id'] || req.query.institutionId || 'inst_vanguardia'));
         const rawName = String(req.headers['x-file-name'] || req.query.fileName || 'archivo.bin');
@@ -2340,6 +2341,15 @@ export async function createServer() {
         fs.mkdirSync(instDir, { recursive: true });
 
         const finalExt = ext || allowedExts[0] || '.bin';
+        if (supabaseStoreEnabled) {
+          const id = await saveSharedMedia({ institutionId: instId, name: decodedName, mime: rawMime, data: buffer });
+          const storedName = `${id}${finalExt}`;
+          res.json({
+            url: `/api/chat/files/${encodeURIComponent(instId)}/${encodeURIComponent(storedName)}`,
+            name: decodedName, mimeType: rawMime, sizeBytes: buffer.length,
+          });
+          return;
+        }
         const storedName = `${Date.now()}_${crypto.randomUUID().slice(0, 8)}${finalExt}`;
         const targetPath = path.resolve(instDir, storedName);
         if (!targetPath.startsWith(instDir + path.sep)) {
@@ -2361,12 +2371,24 @@ export async function createServer() {
     }
   );
 
-  app.get('/api/chat/files/:institutionId/:fileName', (req: Request, res: Response) => {
+  app.get('/api/chat/files/:institutionId/:fileName', async (req: Request, res: Response) => {
     const instId = getSafeId(String(req.params.institutionId || ''));
     const rawFile = String(req.params.fileName || '');
     const safeFile = path.basename(rawFile);
     if (!instId || !safeFile) {
       res.status(400).json({ error: 'Parámetros inválidos.' });
+      return;
+    }
+    if (supabaseStoreEnabled) {
+      try {
+        const stored = await readSharedMedia(instId, safeFile);
+        if (!stored) { res.status(404).json({ error: 'Archivo no encontrado.' }); return; }
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Type', stored.mime);
+        res.setHeader('Content-Length', stored.sizeBytes);
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        res.send(stored.data);
+      } catch { res.status(503).json({ error: 'No se pudo recuperar el archivo de Supabase.' }); }
       return;
     }
     const instDir = path.resolve(CHAT_UPLOADS_DIR, instId);
@@ -2912,7 +2934,7 @@ export async function createServer() {
   app.post(
     '/api/feed/upload',
     express.raw({ type: '*/*', limit: '16mb' }),
-    (req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
         const instId = getSafeId(String(req.headers['x-institution-id'] || req.query.institutionId || 'inst_vanguardia'));
         const rawName = String(req.headers['x-file-name'] || req.query.fileName || 'archivo.bin');
@@ -2951,6 +2973,15 @@ export async function createServer() {
         fs.mkdirSync(instDir, { recursive: true });
 
         const finalExt = ext || allowedExts[0] || '.bin';
+        if (supabaseStoreEnabled) {
+          const id = await saveSharedMedia({ institutionId: instId, name: decodedName, mime: rawMime, data: buffer });
+          const storedName = `${id}${finalExt}`;
+          res.json({
+            url: `/api/feed/files/${encodeURIComponent(instId)}/${encodeURIComponent(storedName)}`,
+            name: decodedName, mimeType: rawMime, sizeBytes: buffer.length,
+          });
+          return;
+        }
         const storedName = `${Date.now()}_${crypto.randomUUID().slice(0, 8)}${finalExt}`;
         const targetPath = path.resolve(instDir, storedName);
         if (!targetPath.startsWith(instDir + path.sep)) {
@@ -2972,12 +3003,24 @@ export async function createServer() {
     }
   );
 
-  app.get('/api/feed/files/:institutionId/:fileName', (req: Request, res: Response) => {
+  app.get('/api/feed/files/:institutionId/:fileName', async (req: Request, res: Response) => {
     const instId = getSafeId(String(req.params.institutionId || ''));
     const rawFile = String(req.params.fileName || '');
     const safeFile = path.basename(rawFile);
     if (!instId || !safeFile) {
       res.status(400).json({ error: 'Parámetros inválidos.' });
+      return;
+    }
+    if (supabaseStoreEnabled) {
+      try {
+        const stored = await readSharedMedia(instId, safeFile);
+        if (!stored) { res.status(404).json({ error: 'Archivo no encontrado.' }); return; }
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Type', stored.mime);
+        res.setHeader('Content-Length', stored.sizeBytes);
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        res.send(stored.data);
+      } catch { res.status(503).json({ error: 'No se pudo recuperar el archivo de Supabase.' }); }
       return;
     }
     const instDir = path.resolve(FEED_UPLOADS_DIR, instId);
@@ -11995,7 +12038,7 @@ export async function createServer() {
   app.post(
     '/api/enrollment/logos/upload',
     express.json({ limit: '8mb' }),
-    (req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
         const body = (req.body || {}) as {
           institutionId?: string;
@@ -12033,6 +12076,20 @@ export async function createServer() {
           return;
         }
         const ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+        if (supabaseStoreEnabled) {
+          const id = await saveSharedMedia({
+            institutionId: instId,
+            name: String(body.fileName || 'escudo institucional'),
+            mime,
+            data: buf,
+          });
+          res.json({
+            url: `/api/enrollment/logos/${encodeURIComponent(instId)}/${id}${ext}`,
+            sizeBytes: buf.length,
+            mimeType: mime,
+          });
+          return;
+        }
         const instLogoDir = path.resolve(ENROLLMENT_LOGOS_DIR, instId);
         if (!instLogoDir.startsWith(ENROLLMENT_LOGOS_DIR + path.sep)) {
           res.status(400).json({ error: 'Ruta institucional inválida.' });
@@ -12057,11 +12114,23 @@ export async function createServer() {
     }
   );
 
-  app.get('/api/enrollment/logos/:institutionId/:fileName', (req: Request, res: Response) => {
+  app.get('/api/enrollment/logos/:institutionId/:fileName', async (req: Request, res: Response) => {
     const instId = getSafeId(String(req.params.institutionId || ''));
     const rawFile = path.basename(String(req.params.fileName || '')).replace(/[^a-zA-Z0-9._-]/g, '');
     if (!instId || !rawFile) {
       res.status(400).json({ error: 'Parámetros inválidos.' });
+      return;
+    }
+    if (supabaseStoreEnabled) {
+      try {
+        const stored = await readSharedMedia(instId, rawFile);
+        if (!stored) { res.status(404).json({ error: 'Escudo no encontrado.' }); return; }
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Type', stored.mime);
+        res.setHeader('Content-Length', stored.sizeBytes);
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+        res.send(stored.data);
+      } catch { res.status(503).json({ error: 'No se pudo recuperar el escudo desde Supabase.' }); }
       return;
     }
     const instLogoDir = path.resolve(ENROLLMENT_LOGOS_DIR, instId);
