@@ -52,6 +52,7 @@ import {
   findWalkPathXZ,
 } from '../../../lib/facilities3DWorldBuilder';
 import { syncLocation2DFrom3D } from '../../../lib/facilitiesProStore';
+import { cloudFileObjectUrl, uploadCloudFile } from '../../../lib/cloudFiles';
 
 export type CameraViewMode = 'third' | 'first' | 'panoramic' | 'cinematic';
 
@@ -374,6 +375,11 @@ export const Facilities3DExplorer: React.FC<Facilities3DExplorerProps> = ({
     // Build detailed anatomical athlete rig
     const rig = createAthleteCharacterRig(outfit, maxAniso);
     rigRef.current = rig;
+    if (layout.environment3D.customAvatarModelPath) {
+      void cloudFileObjectUrl(layout.environment3D.customAvatarModelPath)
+        .then((url) => rig.loadCustomGlb(url))
+        .catch(() => showToast('No se pudo recuperar el avatar 3D guardado en la nube.'));
+    }
     rig.group.position.copy(playerPosRef.current);
     scene.add(rig.group);
 
@@ -845,7 +851,8 @@ export const Facilities3DExplorer: React.FC<Facilities3DExplorerProps> = ({
     };
     // Rebuild Three.js scene when facilities/assets/layout structure changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facilities, assets, layout.worldWidthM, layout.worldDepthM, layout.paths, layout.perimeterFence]);
+  }, [facilities, assets, layout.worldWidthM, layout.worldDepthM, layout.paths, layout.perimeterFence,
+    layout.environment3D.customAvatarModelPath]);
 
   const navigateToFacility = (fac: FacilityRecord, instant = false) => {
     const bounds = worldRef.current?.facilityBounds.find((b) => b.facility.id === fac.id);
@@ -922,27 +929,52 @@ export const Facilities3DExplorer: React.FC<Facilities3DExplorerProps> = ({
     showToast('Objeto 3D colocado frente al personaje.');
   };
 
-  const handleCustomAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCustomAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !rigRef.current) return;
-    const blobUrl = URL.createObjectURL(file);
-    rigRef.current
-      .loadCustomGlb(blobUrl)
-      .then(() => showToast(`Avatar GLB "${file.name}" cargado en escena.`))
-      .catch(() => showToast('No se pudo cargar el archivo GLB/glTF seleccionado.'));
+    try {
+      const storagePath = await uploadCloudFile({
+        institutionId: layout.institutionId,
+        area: 'facility_avatars',
+        file,
+        name: file.name,
+      });
+      onUpdateLayout({
+        ...layout,
+        environment3D: { ...layout.environment3D, customAvatarModelPath: storagePath },
+        version: layout.version + 1,
+        updatedAt: new Date().toISOString(),
+      });
+      showToast(`Avatar GLB "${file.name}" guardado en la nube.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'No se pudo guardar el avatar GLB.');
+    }
   };
 
-  const handleCustomPropGlbFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCustomPropGlbFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const blobUrl = URL.createObjectURL(file);
+    let storagePath: string;
+    try {
+      storagePath = await uploadCloudFile({
+        institutionId: layout.institutionId,
+        area: 'facility_models',
+        file,
+        name: file.name,
+      });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'No se pudo guardar el modelo GLB.');
+      return;
+    }
     const newAst: FacilityAssetRecord = {
       id: `ast_glb_${Date.now()}`,
       facilityId: editorFacility?.id || facilities[0]?.id || 'campus',
       institutionId: layout.institutionId,
       assetType: 'custom_glb',
       label: file.name,
-      modelUrl: blobUrl,
+      modelUrl: storagePath,
       position: {
         x: Number((playerPosRef.current.x + Math.sin(playerYawRef.current) * 4).toFixed(2)),
         y: 0,

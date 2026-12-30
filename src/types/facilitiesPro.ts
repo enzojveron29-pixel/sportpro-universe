@@ -246,6 +246,7 @@ export interface LayoutZoneSpec {
 
 export interface BlueprintOverlaySpec {
   url: string;
+  storagePath?: string;
   name: string;
   opacity: number;
   scale: number;
@@ -272,6 +273,7 @@ export interface FacilityLayoutConfig {
     timeOfDay: TimeOfDayPreset;
     quality: RenderQualityPreset;
     spawnPoint: { x: number; y: number; z: number };
+    customAvatarModelPath?: string;
   };
   version: number;
   updatedAt: string;

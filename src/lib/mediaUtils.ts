@@ -267,10 +267,14 @@ function migrateMediaReferences(value: unknown, institutionId: string): Promise<
   const dataUrl = typeof record.dataUrl === 'string' ? record.dataUrl : '';
   const isMedia = typeof record.id === 'string' && typeof record.name === 'string' &&
     ['image', 'gif', 'video'].includes(String(record.kind));
-  if (isMedia && !record.storagePath && (localBlobId || dataUrl.startsWith('data:'))) {
+  const legacyBlueprintUrl = typeof record.url === 'string' ? record.url : '';
+  const isBlueprint = typeof record.name === 'string' && typeof record.opacity === 'number' &&
+    typeof record.scale === 'number' && typeof record.offsetX === 'number' && typeof record.offsetY === 'number';
+  const sourceDataUrl = isMedia ? dataUrl : isBlueprint ? legacyBlueprintUrl : '';
+  if ((isMedia || isBlueprint) && !record.storagePath && (localBlobId || sourceDataUrl.startsWith('data:'))) {
     return (localBlobId
       ? readLocalBlob(localBlobId)
-      : fetch(dataUrl).then((response) => response.blob()))
+      : fetch(sourceDataUrl).then((response) => response.blob()))
       .then(async (blob) => {
       if (!blob) return false;
       const storagePath = await uploadCloudFile({
@@ -278,7 +282,8 @@ function migrateMediaReferences(value: unknown, institutionId: string): Promise<
         name: String(record.name || 'archivo'),
       });
       record.storagePath = storagePath;
-      record.dataUrl = '';
+      if (isMedia) record.dataUrl = '';
+      else record.url = '';
       record.ephemeral = false;
       delete record.syncStatus;
       delete record.syncError;

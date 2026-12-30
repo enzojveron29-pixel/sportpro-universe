@@ -38,6 +38,7 @@ import {
   syncLocation3DFrom2D,
 } from '../../../lib/facilitiesProStore';
 import { toLocalDateISO } from '../../../lib/calendarUtils';
+import { cloudFileObjectUrl, uploadCloudFile } from '../../../lib/cloudFiles';
 
 interface Facilities2DMapProps {
   facilities: FacilityRecord[];
@@ -112,6 +113,9 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  const [resolvedBlueprintUrl, setResolvedBlueprintUrl] = useState('');
+  const [blueprintUploading, setBlueprintUploading] = useState(false);
+  const [blueprintUploadError, setBlueprintUploadError] = useState('');
   const panStartRef = useRef<{ cx: number; cy: number; px: number; py: number } | null>(null);
   const panRafRef = useRef<number | null>(null);
   const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
@@ -121,6 +125,20 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
       if (panRafRef.current !== null) cancelAnimationFrame(panRafRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const overlay = layout.blueprintOverlay;
+    if (!overlay?.storagePath) {
+      setResolvedBlueprintUrl(overlay?.url || '');
+      return () => { active = false; };
+    }
+    setResolvedBlueprintUrl('');
+    void cloudFileObjectUrl(overlay.storagePath)
+      .then((url) => { if (active) setResolvedBlueprintUrl(url); })
+      .catch(() => { if (active) setResolvedBlueprintUrl(''); });
+    return () => { active = false; };
+  }, [layout.blueprintOverlay?.storagePath, layout.blueprintOverlay?.url]);
 
   // Dragging or resizing facility in Editor mode
   const dragFacRef = useRef<{
@@ -374,17 +392,24 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
     onUpdateAssets([...assets, ast]);
   };
 
-  const handleBlueprintUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBlueprintUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = typeof reader.result === 'string' ? reader.result : '';
-      if (!url) return;
+    setBlueprintUploading(true);
+    setBlueprintUploadError('');
+    try {
+      const storagePath = await uploadCloudFile({
+        institutionId: layout.institutionId,
+        area: 'facility_blueprints',
+        file,
+        name: file.name,
+      });
       onUpdateLayout({
         ...layout,
         blueprintOverlay: {
-          url,
+          url: '',
+          storagePath,
           name: file.name,
           opacity: 0.45,
           scale: 1,
@@ -395,8 +420,11 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
         version: layout.version + 1,
         updatedAt: new Date().toISOString(),
       });
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      setBlueprintUploadError(error instanceof Error ? error.message : 'No se pudo guardar el plano en la nube.');
+    } finally {
+      setBlueprintUploading(false);
+    }
   };
 
   const distanceVal =
@@ -572,9 +600,9 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
             />
 
             {/* Uploaded Architectural Blueprint Reference */}
-            {layout.blueprintOverlay?.visible && layout.blueprintOverlay.url && (
+            {layout.blueprintOverlay?.visible && resolvedBlueprintUrl && (
               <image
-                href={layout.blueprintOverlay.url}
+                href={resolvedBlueprintUrl}
                 x={layout.blueprintOverlay.offsetX}
                 y={layout.blueprintOverlay.offsetY}
                 width={layout.worldWidthM * layout.blueprintOverlay.scale}
@@ -1094,7 +1122,7 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
                 </button>
                 <label className="px-2.5 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 font-semibold flex items-center gap-1 cursor-pointer">
                   <FileImage className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Subir Plano Img</span>
+                  <span>{blueprintUploading ? 'Guardando plano…' : 'Subir Plano Img'}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1102,6 +1130,7 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
                     className="hidden"
                   />
                 </label>
+                {blueprintUploadError && <span role="status" className="text-amber-300">{blueprintUploadError}</span>}
                 {onSaveSnapshot && (
                   <button
                     type="button"
@@ -1214,7 +1243,7 @@ export const Facilities2DMap: React.FC<Facilities2DMapProps> = React.memo(({
               </div>
             )}
 
-            {layout.blueprintOverlay?.url && (
+            {(layout.blueprintOverlay?.url || layout.blueprintOverlay?.storagePath) && (
               <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/[0.08] text-[11px]">
                 <span className="text-sky-300 font-semibold">Plano ref: {layout.blueprintOverlay.name}</span>
                 <label className="flex items-center gap-1.5 text-slate-300">
