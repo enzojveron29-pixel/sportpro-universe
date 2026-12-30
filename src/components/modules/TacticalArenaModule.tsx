@@ -2186,16 +2186,33 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const hasHitoAtCurrentTime = selectedPlayer.keypoints.some(
-                                    (keypoint) => Math.abs(keypoint.timeSec - currentTimeSec) < 0.3
-                                  );
-                                  const nextTimeSec = hasHitoAtCurrentTime
-                                    ? Math.min(activeStage.durationSec, currentTimeSec + 0.5)
-                                    : currentTimeSec;
                                   const ev = evaluatedNow.players[selectedPlayer.id];
                                   const nx = ev ? ev.x : selectedPlayer.x;
                                   const nz = ev ? ev.z : selectedPlayer.z;
+                                  const durationSec = Math.max(1, activeStage.durationSec);
+                                  const anchorTimeSec = Math.min(currentTimeSec, durationSec);
+                                  const latestAllowedAnchor = Math.max(0, durationSec - Math.min(2, durationSec));
+                                  const effectiveAnchorTime = Math.min(anchorTimeSec, latestAllowedAnchor);
+                                  const travelDuration = Math.min(2, durationSec - effectiveAnchorTime);
+                                  const nextTimeSec = effectiveAnchorTime + travelDuration;
                                   const destinationX = nx <= 90 ? Math.min(98, nx + 8) : Math.max(2, nx - 8);
+                                  const existingKeypoints = selectedPlayer.keypoints || [];
+                                  const anchor = existingKeypoints.find(
+                                    (keypoint) => Math.abs(keypoint.timeSec - effectiveAnchorTime) < 0.05
+                                  ) || {
+                                    id: `kp_start_${Date.now().toString(36)}`,
+                                    timeSec: Number(effectiveAnchorTime.toFixed(2)),
+                                    x: nx,
+                                    z: nz,
+                                    action: 'quieto' as PlayerActionType,
+                                  };
+                                  const destination = {
+                                    id: `kp_${Date.now().toString(36)}`,
+                                    timeSec: Number(nextTimeSec.toFixed(2)),
+                                    x: destinationX,
+                                    z: nz,
+                                    action: newKeypointAction,
+                                  };
                                   commitProject((prev) => ({
                                     ...prev,
                                     players: prev.players.map((p) =>
@@ -2203,22 +2220,22 @@ export const TacticalArenaModule: React.FC<TacticalArenaModuleProps> = ({ module
                                         ? {
                                             ...p,
                                             keypoints: [
-                                              ...p.keypoints.filter((k) => Math.abs(k.timeSec - nextTimeSec) >= 0.3),
-                                              {
-                                                id: `kp_${Date.now().toString(36)}`,
-                                                timeSec: Number(nextTimeSec.toFixed(1)),
-                                                x: destinationX,
-                                                z: nz,
-                                                action: newKeypointAction,
-                                              },
+                                              ...(p.keypoints || []).filter(
+                                                (keypoint) =>
+                                                  Math.abs(keypoint.timeSec - anchor.timeSec) >= 0.05 &&
+                                                  Math.abs(keypoint.timeSec - destination.timeSec) >= 0.05
+                                              ),
+                                              anchor,
+                                              destination,
                                             ].sort((a, b) => a.timeSec - b.timeSec),
                                           }
                                         : p
                                     ),
                                   }));
+                                  showToast(`Recorrido agregado: ${anchor.timeSec.toFixed(1)}s → ${destination.timeSec.toFixed(1)}s.`);
                                 }}
-                                disabled={currentTimeSec >= activeStage.durationSec && selectedPlayer.keypoints.some((keypoint) => Math.abs(keypoint.timeSec - currentTimeSec) < 0.3)}
-                                title="Agrega una acción en la línea de tiempo; si ya hay un hito, crea el siguiente medio segundo después."
+                                disabled={activeStage.durationSec <= 0.1}
+                                title="Crea o conserva una posición de inicio y agrega un destino hasta 2 segundos después para que el jugador recorra la cancha al reproducir."
                                 className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold cursor-pointer whitespace-nowrap"
                               >
                                 + Agregar
