@@ -256,7 +256,7 @@ async function fileToWebpBlob(file: File): Promise<Blob> {
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo convertir la imagen a WebP.')), 'image/webp', 0.85);
       };
-      img.onerror = () => resolve(String(reader.result));
+      img.onerror = () => reject(new Error('No se pudo cargar la imagen para convertirla.'));
       img.src = String(reader.result);
     };
     reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));

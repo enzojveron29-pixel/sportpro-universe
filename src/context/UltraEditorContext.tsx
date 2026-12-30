@@ -70,6 +70,7 @@ const STORAGE_DRAFT_KEY = 'sportpro_ultra_draft_v3';
 const STORAGE_VERSIONS_KEY = 'sportpro_ultra_versions_v3';
 const STORAGE_BACKUPS_KEY = 'sportpro_ultra_backups_v3';
 const STORAGE_MEDIA_KEY = 'sportpro_ultra_media_v3';
+const getInstitutionMediaKey = (institutionId: string) => `${STORAGE_MEDIA_KEY}_${institutionId}`;
 const STORAGE_CAMPAIGNS_KEY = 'sportpro_ultra_campaigns_v3';
 const STORAGE_AUTOLOGS_KEY = 'sportpro_ultra_autologs_v3';
 const STORAGE_CUSTOM_RECORDS_PREFIX = 'sportpro_ultra_records_v3_';
@@ -297,9 +298,23 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const [activeLocks, setActiveLocks] = useState<UltraEditLock[]>([]);
-  const [mediaLibrary, setMediaLibrary] = useState<UltraMediaAsset[]>(() =>
-    loadStorageJson<UltraMediaAsset[]>(STORAGE_MEDIA_KEY, [])
-  );
+  const [mediaState, setMediaState] = useState<{ institutionId: string; items: UltraMediaAsset[] }>(() => ({
+    institutionId: activeInstitution.id,
+    items: loadStorageJson<UltraMediaAsset[]>(getInstitutionMediaKey(activeInstitution.id),
+      loadStorageJson<UltraMediaAsset[]>(STORAGE_MEDIA_KEY, [])),
+  }));
+  const mediaLibrary = useMemo(() => mediaState.institutionId === activeInstitution.id
+    ? mediaState.items
+    : loadStorageJson<UltraMediaAsset[]>(getInstitutionMediaKey(activeInstitution.id), []),
+  [activeInstitution.id, mediaState]);
+  const setMediaLibrary = useCallback((updater: UltraMediaAsset[] | ((current: UltraMediaAsset[]) => UltraMediaAsset[])) => {
+    const institutionId = activeInstitution.id;
+    setMediaState((prev) => {
+      const current = prev.institutionId === institutionId ? prev.items
+        : loadStorageJson<UltraMediaAsset[]>(getInstitutionMediaKey(institutionId), []);
+      return { institutionId, items: typeof updater === 'function' ? updater(current) : updater };
+    });
+  }, [activeInstitution.id]);
 
   const [campaigns, setCampaigns] = useState<UltraNotificationCampaign[]>(() =>
     loadStorageJson<UltraNotificationCampaign[]>(STORAGE_CAMPAIGNS_KEY, [])
@@ -346,11 +361,11 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
-      setCloudLocalItem(STORAGE_MEDIA_KEY, JSON.stringify(mediaLibrary.slice(0, 80)));
+      setCloudLocalItem(getInstitutionMediaKey(activeInstitution.id), JSON.stringify(mediaLibrary.slice(0, 80)));
     } catch {
       // Ignore
     }
-  }, [mediaLibrary]);
+  }, [activeInstitution.id, mediaLibrary]);
 
   useEffect(() => {
     try {
@@ -1259,11 +1274,11 @@ export const UltraEditorProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
     setMediaLibrary((prev) => [created, ...prev]);
     return created;
-  }, []);
+  }, [setMediaLibrary]);
 
   const deleteMediaAsset = useCallback((id: string) => {
     setMediaLibrary((prev) => prev.filter((m) => m.id !== id));
-  }, []);
+  }, [setMediaLibrary]);
 
   const replaceMediaUrlEverywhere = useCallback(
     (oldUrl: string, newUrl: string): number => {

@@ -105,6 +105,7 @@ import {
 import { loadPlanningSnapshot } from '../../lib/trainingsUtils';
 import { loadTrainingLabStore } from '../../lib/trainingLabUtils';
 import { loadLocalMediaAssets, uploadPlanningMediaAsset } from '../../lib/planningMedia';
+import { uploadSharedMediaFile } from '../../lib/cloudFiles';
 import {
   CategoryExercisesWindowTarget,
   resolveExercisesForTarget,
@@ -1038,21 +1039,9 @@ export const CategoriesModule: React.FC = () => {
   const handleUploadCategoryCrest = async (file: File) => {
     setUploadingCrest(true);
     try {
-      const asset = await uploadPlanningMediaAsset({
-        localId: `cat_crest_${Date.now()}`,
-        file,
-        institutionId: activeInstitution.id,
-        title: catName.trim() || 'Escudo Categoría',
-        description: 'Escudo o imagen de categoría deportiva',
-        folderId: 'folder_general',
-        sport: modalDiscipline?.name || 'General',
-        category: catName.trim() || 'Categoría',
-        tags: ['escudo', 'categoria'],
-        uploadedByName: currentUserName,
-        onProgress: () => {},
-      });
-      setCatImageUrl(asset.downloadUrl);
-      showToast('Escudo / imagen cargado correctamente.');
+      const url = await uploadSharedMediaFile({ institutionId: activeInstitution.id, route: 'asset', file });
+      setCatImageUrl(url);
+      showToast('Escudo / imagen guardado en la nube.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'No se pudo cargar la imagen.');
     } finally {

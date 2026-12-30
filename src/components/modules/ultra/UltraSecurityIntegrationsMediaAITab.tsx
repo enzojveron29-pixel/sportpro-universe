@@ -218,33 +218,33 @@ export const UltraSecurityIntegrationsMediaAITab: React.FC = () => {
       });
       img.src = previewUrl;
       await imageReady;
-        const maxDim = 960;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const targetW = Math.max(1, Math.round(img.width * scale));
-        const targetH = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('No se pudo preparar la imagen.');
-        ctx.drawImage(img, 0, 0, targetW, targetH);
-        const compressedBlob = await new Promise<Blob>((resolve, reject) => {
-          canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo convertir la imagen.')), 'image/webp', 0.84);
-        });
-        const assetFile = new File([compressedBlob], `${file.name.replace(/\.[^.]+$/, '')}.webp`, { type: 'image/webp' });
-        const url = await uploadSharedMediaFile({ institutionId: activeInstitution.id, route: 'asset', file: assetFile });
-        addMediaAsset({
-          folder: uploadFolder,
-          name: assetFile.name,
-          url,
-          mimeType: 'image/webp',
-          width: targetW,
-          height: targetH,
-          sizeBytes: compressedBlob.size,
-          usedIn: [],
-          institutionId: activeInstitution.id,
-        });
-        sendQuickToast(`Imagen optimizada (${targetW}×${targetH}px) guardada en Biblioteca.`);
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const targetW = Math.max(1, Math.round(img.width * scale));
+      const targetH = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('No se pudo preparar la imagen.');
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      const compressedBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo convertir la imagen.')), 'image/webp', 0.84);
+      });
+      const assetFile = new File([compressedBlob], `${file.name.replace(/\.[^.]+$/, '')}.webp`, { type: 'image/webp' });
+      const url = await uploadSharedMediaFile({ institutionId: activeInstitution.id, route: 'asset', file: assetFile });
+      addMediaAsset({
+        folder: uploadFolder,
+        name: assetFile.name,
+        url,
+        mimeType: 'image/webp',
+        width: targetW,
+        height: targetH,
+        sizeBytes: compressedBlob.size,
+        usedIn: [],
+        institutionId: activeInstitution.id,
+      });
+      sendQuickToast(`Imagen optimizada (${targetW}×${targetH}px) guardada en Biblioteca.`);
     } catch (error) {
       sendQuickToast(error instanceof Error ? error.message : 'No se pudo guardar la imagen en la nube.');
     } finally {
