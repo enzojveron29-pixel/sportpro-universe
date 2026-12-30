@@ -74,7 +74,7 @@ export async function analyzeVideoLabLocally(input: {
   }));
   const insights = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5)
     .map(([tag, n]) => tag + ': ' + n + ' registros etiquetados.');
-  const requestedActions = actionCounts.filter(({ label }) => normalize(input.prompt).includes(label.split(' ')[0]));
+  const requestedActions = actionCounts.filter((_, index) => actionPatterns[index].pattern.test(normalize(input.prompt)));
   if (requestedActions.length) {
     summary += ' Registros etiquetados: ' + requestedActions.map(a => `${a.label} ${a.count}`).join(' · ') + '.';
   }
@@ -107,7 +107,7 @@ export async function analyzeVideoLabLocally(input: {
   if (speedRequested && rates.length) {
     const average = rates.reduce((sum, value) => sum + value, 0) / rates.length;
     const peak = Math.max(...rates);
-    summary += ` Velocidad normalizada del tracking: promedio ${average.toFixed(2)} y máximo ${peak.toFixed(2)} puntos porcentuales de cancha por segundo, en ${rates.length} intervalos.`;
+    summary += ` Velocidad normalizada${requestedPlayerName ? ` de ${requestedPlayerName}` : requestedJersey ? ` del dorsal ${requestedJersey}` : ''}: promedio ${average.toFixed(2)} y máximo ${peak.toFixed(2)} puntos porcentuales de cancha por segundo, en ${rates.length} intervalos.`;
     gaps.push('La velocidad se deriva de coordenadas de tracking y no está calibrada a metros; no equivale a km/h ni permite confirmar un sprint real.');
   } else if (speedRequested) {
     gaps.push('No hay suficientes muestras temporales de tracking para estimar velocidad. Registrá al mismo jugador en dos o más posiciones con su tiempo.');
